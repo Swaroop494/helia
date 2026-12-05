@@ -32,9 +32,9 @@ The demo uses the fake executor and fake LLM. It makes no network calls and exec
 | Arm | Purpose |
 | --- | --- |
 | `repo` | Measures the repository's existing test suite. |
-| `one-shot` | Generates independent tests without failure feedback between prompts. |
-| `guided` | Selects source regions and test categories using coverage, surviving mutants, exploration, and per-region bandit rewards. |
-| `random` | Uses the same generation loop and budget with randomized choices. |
+| `one-shot` | Random region and category choices, without failure feedback. |
+| `guided` | Receives failure feedback; selects regions by coverage and surviving mutants, and categories by a bandit shared across regions. |
+| `random` | Receives the same failure feedback as `guided`, with random region and category choices (policy ablation). |
 | `coverup` | Imports a separately produced, metered CoverUp bundle and validates its tests through Helia. |
 
 Arms share the experiment settings and comparison pipeline. LLM generation arms have per-arm call, token, and dollar limits. The `run_budget_usd` setting caps total Helia API reservations across arms and seeds within one run. A matrix creates separate run folders, so its aggregate possible spend is the sum of each folder's cap.
@@ -125,7 +125,7 @@ Configurations are strict YAML documents validated by Pydantic. Relative paths r
 
 Default run IDs derive from configuration and target contents. Manifests record config and implementation hashes, target fingerprint, Git commits, runner image, and whether the run is synthetic. Reusing a run ID with changed inputs is rejected. Completed arms are retained, while interrupted work can resume from cached model responses. Local locks are reclaimed only when Helia verifies the recorded process on the same host has exited. Ambiguous and foreign-host locks need manual investigation.
 
-Do not change the target repository or shared response cache during a run. Cache keys include provider, model, prompt, and generation settings. Cache replays use logical arm budget. Reservations for interrupted paid requests remain charged conservatively.
+Do not change the target repository or shared response cache during a run. Cache keys include provider, model, prompt, generation settings, and a seed/round sample id. Cache replays use logical arm budget. Reservations for interrupted paid requests remain charged conservatively.
 
 ## Reports and interpretation
 
@@ -138,7 +138,7 @@ Each run exports:
 
 Held-out mutation score is reported with bootstrap intervals across seeds. The summary also includes valid-test rate and cost per killed held-out mutant. Undefined rates and insufficient seed counts remain explicitly unavailable. Intervals across seeds do not establish causality. Interpret policy histories and learning curves directly when assessing learning behavior.
 
-Fake runs are visibly marked synthetic and are excluded from research conclusions. This repository has not completed its full multi-repository, multi-seed campaign or paid generation. Do not claim superiority or confirmed real-world bugs from demo results. See [docs/implementation-status.md](docs/implementation-status.md) for the verification ledger and known limitations.
+Fake runs are visibly marked synthetic and are excluded from research conclusions. This repository has not completed its full multi-repository, multi-seed campaign or paid generation. Do not claim superiority or confirmed real-world bugs from demo results. See [docs/implementation-status.md](docs/implementation-status.md) for the verification ledger and known limitations, and [docs/audit-2026-12-05.md](docs/audit-2026-12-05.md) for the audit and completion plan.
 
 ## Development
 

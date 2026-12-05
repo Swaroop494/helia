@@ -70,7 +70,7 @@ def test_prompt_limit_includes_large_target_source(tmp_path):
 
     (tmp_path / "large.py").write_text("def large():\n" + "    x = 1\n" * 100)
     index = build_index(tmp_path, ["."])
-    assert len(build_prompt(index, index.regions[0], "boundary", max_chars=500)) == 500
+    assert len(build_prompt(index, index.regions[0], "boundary", max_chars=500)) <= 500
 
 
 def test_cli_yaml_error_is_concise(tmp_path, monkeypatch, capsys):

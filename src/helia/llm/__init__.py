@@ -38,7 +38,6 @@ class AnthropicProvider:
                 model=model,
                 messages=[{"role": "user", "content": prompt}],
                 max_tokens=settings["max_tokens"],
-                temperature=settings["temperature"],
             )
         except (anthropic.APIConnectionError, anthropic.RateLimitError,
                 anthropic.InternalServerError) as exc:
@@ -81,24 +80,26 @@ class CachedLLM:
     def cost(self):
         return sum(e["cost_usd"] for e in self.entries)
 
-    def complete(self, prompt: str, max_tokens: int = 2048, temperature: float = 0) -> LLMResponse:
+    def complete(self, prompt: str, max_tokens: int = 2048, sample: str = "") -> LLMResponse:
         for attempt in range(3):
             try:
-                return self._complete(prompt, max_tokens, temperature)
+                return self._complete(prompt, max_tokens, sample)
             except TransientProviderError:
                 if attempt == 2:
                     raise
                 time.sleep(0.25 * 2 ** attempt)
         raise AssertionError("unreachable")
 
-    def _complete(self, prompt: str, max_tokens: int, temperature: float) -> LLMResponse:
-        settings = {"max_tokens": max_tokens, "temperature": temperature}
+    def _complete(self, prompt: str, max_tokens: int, sample: str) -> LLMResponse:
+        # No sampling parameters: current Claude models reject them.
+        settings = {"max_tokens": max_tokens}
         key = digest(
             {
                 "model": self.model,
                 "prompt": prompt,
                 "settings": settings,
                 "provider": type(self.provider).__name__,
+                "sample": sample,
             }
         )
         path = native_path(self.cache / (key + ".json"))
@@ -133,6 +134,7 @@ class CachedLLM:
                         "model": self.model,
                         "prompt": prompt,
                         "settings": settings,
+                        "sample": sample,
                         "input_per_million": self.input_rate,
                         "output_per_million": self.output_rate,
                     },
