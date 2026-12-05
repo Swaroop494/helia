@@ -36,3 +36,9 @@
 - Policy (2026-12-05): Category statistics are shared across regions because per-region statistics cannot accumulate in 10 rounds; region priority counts only lines the region owns. The H4 claim covers this shared bandit plus region priority.
 
 - Prompt budget (2026-12-05): Observations precede the target source; later sections are individually capped and the repository map is trimmed first.
+
+- Observations (2026-12-05): Each observation names its region and the target region's failures fill the window first. Filtering to the target region only was rejected: with 72-181 regions and 10 rounds, most prompts would get no feedback.
+
+- Generator model (2026-12-05): `claude-opus-5-5` with `max_tokens: 16000`, because its thinking cannot be disabled and shares `max_tokens`. Server-side refusal fallbacks are not enabled: a fallback model's tests would enter an arm under another model's name and break the CoverUp model match. A refusal rejects the round instead.
+
+- CoverUp (2026-12-05): Bundles are packaged from a manual, operator-capped run (see `docs/phase3-generators.md`); decision A1 (no automatic launcher) stands.

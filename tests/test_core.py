@@ -122,6 +122,17 @@ def test_prompt_keeps_observations_and_examples_in_large_repositories(tmp_path):
     assert "OBSERVED" in build_prompt(index, huge, "logic", observations)
 
 
+def test_observations_name_their_region_and_target_failures_come_first():
+    index = build_index(ROOT / "examples/toy", ["toy.py"])
+    target = index.regions[0]
+    other = [{"region": "elsewhere.py::f", "summary": f"OTHER{i}"} for i in range(12)]
+    own = {"region": target.id, "summary": "OWN"}
+    prompt = build_prompt(index, target, "logic", [own, *other])
+    observed = prompt.split("OBSERVATIONS\n", 1)[1].split("\n", 1)[0]
+    assert observed.index("OWN") < observed.index("OTHER")
+    assert '"region": "elsewhere.py::f"' in observed and observed.count("OTHER") == 9
+
+
 def test_cache_key_separates_samples_and_replays_them(tmp_path):
     client = CachedLLM(FakeLLM(), tmp_path / "cache", tmp_path / "ledger.json", "fake", 1, 5, 1, 1)
     first = client.complete("a", sample="0:1")

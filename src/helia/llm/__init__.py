@@ -32,7 +32,8 @@ class AnthropicProvider:
             raise RuntimeError("Paid requests require --live and ANTHROPIC_API_KEY")
         import anthropic
 
-        client = anthropic.Anthropic(max_retries=0, timeout=60)
+        # Thinking is on for current models and shares max_tokens, so allow long non-streamed replies.
+        client = anthropic.Anthropic(max_retries=0, timeout=300)
         try:
             response = client.messages.create(
                 model=model,
@@ -47,6 +48,7 @@ class AnthropicProvider:
             input_tokens=response.usage.input_tokens,
             output_tokens=response.usage.output_tokens,
             cost_usd=0,
+            stop_reason=response.stop_reason or "",
         )
 
 

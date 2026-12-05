@@ -32,6 +32,11 @@
       "title": "Schema Version",
       "type": "integer"
     },
+    "stop_reason": {
+      "default": "",
+      "title": "Stop Reason",
+      "type": "string"
+    },
     "text": {
       "title": "Text",
       "type": "string"

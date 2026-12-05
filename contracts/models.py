@@ -90,6 +90,7 @@ class LLMResponse(Record):
     cost_usd: float = Field(ge=0)
     cache_key: str = ""
     cached: bool = False
+    stop_reason: str = ""
 
 
 class Metrics(Record):

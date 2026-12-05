@@ -1,5 +1,11 @@
 # Implementation and verification ledger
 
+## Phase 3 generators (2026-12-05)
+
+See [the Phase 3 record](phase3-generators.md). Done: observations name their region, truncated
+or refused replies are rejected with their stop reason, model and prices are set, a toolz pilot
+config and a CoverUp bundle packager exist. The paid pilot and CoverUp bundles were not run.
+
 ## Validity fixes (2026-12-05)
 
 See [the audit and completion plan](audit-2026-12-05.md). Fixed: the `random` arm duplicated
