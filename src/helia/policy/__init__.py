@@ -1,4 +1,4 @@
-"""M6: region priority with exploration and per-region UCB category bandits."""
+"""M6: region priority with exploration and a UCB category bandit shared across regions."""
 
 import math
 import random
@@ -20,8 +20,9 @@ class Policy:
             coverage_weight,
             alive_weight,
         )
-        self.counts: dict[str, dict[str, int]] = {}
-        self.rewards: dict[str, dict[str, float]] = {}
+        # Shared across regions: per-region statistics never accumulate within a run's rounds.
+        self.counts: dict[str, int] = dict.fromkeys(CATEGORIES, 0)
+        self.rewards: dict[str, float] = dict.fromkeys(CATEGORIES, 0.0)
         self.history: list[dict] = []
 
     def choose(self, regions, baseline, alive, random_arm=False):
@@ -29,8 +30,16 @@ class Policy:
             raise ValueError("No testable regions")
         priorities = {}
         for r in regions:
+            # Lines of nested regions belong to them, so a class does not recount its methods.
+            nested = [
+                (c.line, c.end_line)
+                for c in regions
+                if c.id != r.id and c.file == r.file and r.line <= c.line and c.end_line <= r.end_line
+            ]
             executable = [
-                line for line in baseline.statements.get(r.file, []) if r.line <= line <= r.end_line
+                line
+                for line in baseline.statements.get(r.file, [])
+                if r.line <= line <= r.end_line and not any(a <= line <= b for a, b in nested)
             ]
             uncovered = sum(
                 not baseline.contexts.get(r.file, {}).get(str(line)) for line in executable
@@ -43,8 +52,7 @@ class Policy:
         else:
             best = max(priorities.values())
             region = self.rng.choice([r for r in regions if priorities[r.id] == best])
-        counts = self.counts.setdefault(region.id, dict.fromkeys(CATEGORIES, 0))
-        rewards = self.rewards.setdefault(region.id, dict.fromkeys(CATEGORIES, 0.0))
+        counts, rewards = self.counts, self.rewards
         untried = [c for c in CATEGORIES if not counts[c]]
         if random_arm:
             category = self.rng.choice(CATEGORIES)
@@ -61,11 +69,11 @@ class Policy:
         self.history.append({"region": region.id, "category": category, "priorities": priorities})
         return region, category
 
-    def update(self, region: str, category: str, reward: float):
+    def update(self, category: str, reward: float):
         if not math.isfinite(reward):
             raise ValueError("Reward must be finite")
-        self.counts[region][category] += 1
-        self.rewards[region][category] += reward
+        self.counts[category] += 1
+        self.rewards[category] += reward
         self.history[-1]["reward"] = reward
 
     def export(self):

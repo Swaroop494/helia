@@ -210,3 +210,23 @@ def test_shared_run_cap_survives_new_arm(tmp_path):
     with pytest.raises(BudgetExceeded, match="Run-wide"):
         second.complete("two")
     assert second.complete("one").cached
+
+
+def test_live_request_sends_no_sampling_parameters(monkeypatch):
+    import anthropic
+
+    sent = {}
+
+    class Client:
+        def __init__(self, **_):
+            self.messages = self
+
+        def create(self, **kwargs):
+            sent.update(kwargs)
+            usage = type("Usage", (), {"input_tokens": 1, "output_tokens": 1})
+            return type("Response", (), {"content": [], "usage": usage})
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "not-a-real-key")
+    monkeypatch.setattr(anthropic, "Anthropic", Client)
+    AnthropicProvider(live=True).complete("model", "prompt", {"max_tokens": 128})
+    assert set(sent) == {"model", "messages", "max_tokens"}

@@ -28,3 +28,11 @@
 - A2: Config v2 adds a persistent run-wide dollar cap; replay is the default, dry-run only validates configuration, and paid calls require both --live and the key.
 
 - A1: Retain metered CoverUp import; automatic paid launch is blocked until a version-pinned spend-enforcing gateway exists (upstream CLI has concurrency/rate limits but no monetary cap).
+
+- Random ablation (2026-12-05): `random` receives the same feedback as `guided` with random choices; `one-shot` gets random choices without feedback. With one seed, `one-shot` and `random` draw the same region/category sequence, a deliberate paired comparison.
+
+- Sampling (2026-12-05): The cache key includes `seed:round` but not the arm, so identical prompts stay paired across arms and resume replays exactly. No sampling parameters are sent to the provider.
+
+- Policy (2026-12-05): Category statistics are shared across regions because per-region statistics cannot accumulate in 10 rounds; region priority counts only lines the region owns. The H4 claim covers this shared bandit plus region priority.
+
+- Prompt budget (2026-12-05): Observations precede the target source; later sections are individually capped and the repository map is trimmed first.

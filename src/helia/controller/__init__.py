@@ -257,8 +257,8 @@ def _run_arm(config, index, mutants, executor, arm, seed, directory, target_hash
             len(failures),
             llm.cost,
         )
-        # One-shot means independent prompts with no mutation feedback, under the
-        # same total call/token budget as the iterative arm.
+        # Same budget for all three: one-shot is random choices without feedback, random is
+        # random choices with feedback (policy ablation), guided is policy with feedback.
         region, category = policy.choose(
             index.regions,
             originals[0] if arm == "one-shot" else baseline,
@@ -273,9 +273,12 @@ def _run_arm(config, index, mutants, executor, arm, seed, directory, target_hash
                     index,
                     region,
                     category,
-                    [f.model_dump() for f in failures.values()] if arm == "guided" else [],
+                    [f.model_dump() for f in failures.values()] if arm != "one-shot" else [],
                 )
-                response = llm.complete(prompt, max_tokens=config.max_tokens).text
+                # Arm is left out of the sample id so identical prompts stay paired across arms.
+                response = llm.complete(
+                    prompt, max_tokens=config.max_tokens, sample=f"{seed}:{round_number}"
+                ).text
             source, key, num_tests = validate_response(response, seen, list(generated.values()))
             count += num_tests
             seen.add(key)
@@ -336,7 +339,7 @@ def _run_arm(config, index, mutants, executor, arm, seed, directory, target_hash
             + config.reward_failures * (len(failures) - previous_failures)
             - config.reward_cost * (llm.cost - previous_cost)
         )
-        policy.update(region.id, category, reward)
+        policy.update(category, reward)
         write_json(directory / "policy.json", policy.export())
         write_json(directory / "generated.json", generated)
         record(round_number)

@@ -1,5 +1,12 @@
 # Implementation and verification ledger
 
+## Validity fixes (2026-12-05)
+
+See [the audit and completion plan](audit-2026-12-05.md). Fixed: the `random` arm duplicated
+`one-shot`; prompt truncation could drop feedback; repeated prompts reused one cached sample;
+the category bandit was per region and classes recounted method lines; live requests sent a
+sampling parameter current models reject. Verified locally with fakes only.
+
 ## Robustness follow-up (2026-11-11)
 
 - CLI handles malformed YAML and Ctrl+C cleanly, and returns a failure status when
@@ -74,7 +81,7 @@
 - M4: conservative kills, failure taxonomy, normalized signatures, feedback-only analysis.
 - M5: original-source context, Anthropic client, cache, budget reservations, syntax validation,
   structural module dedupe, repeated suite validation, quarantine and valid-test counts.
-- M6: priority/exploration region choice, UCB category bandits, configurable rewards, logs.
+- M6: priority/exploration region choice, a shared UCB category bandit, configurable rewards, logs.
 - M7: repo, independent one-shot, guided and random arms; provenance-checked CoverUp import.
 - M8: strict YAML configs, run stores, resume, seeds, sweeps, metrics CSV, optional plots,
   paired estimates and conservative H1-H5 report sections.
@@ -82,10 +89,10 @@
 
 ## Limitations and unfinished scope
 
-- Docker Desktop is installed on the Windows host, but WSL is absent, so the Linux engine
-  cannot start locally yet. The Docker image build, sandbox integration test and pinned
-  target suite qualification pass in Linux CI. Windows/WSL execution still needs local
-  verification after WSL is configured.
+- Docker Desktop and WSL are installed on the Windows host (checked 2026-12-05), but the
+  engine was not running. The Docker image build, sandbox integration test and pinned
+  target suite qualification are recorded as passing in an earlier Linux CI run. Local
+  Windows execution still needs verification.
 - Three target commits are pinned and checked out. Static audit verifies permissive licence
   texts and 1k-10k source lines (see `targets/static-audit.json`). CI runs their original
   suites three times in Docker, requires each to pass within one minute and uploads its
@@ -119,7 +126,7 @@
   bundle importer until a metered gateway is available. Inspected upstream source:
   https://github.com/plasma-umass/coverup/blob/main/src/coverup/coverup.py.
 
-Configure WSL and Docker Desktop locally, then rerun the Docker integration and target
+Start Docker Desktop, then rerun the Docker integration and target
 qualification checks. Supply the Anthropic model, price, cap and key; prepare metered
 CoverUp bundles; freeze and tag source/configuration; then run the three target
 configurations with ten seeds each and write the measured hypothesis report.

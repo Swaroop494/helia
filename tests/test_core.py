@@ -107,6 +107,48 @@ def test_mutant_source_cannot_enter_prompt():
     assert "def clamp" in prompt
 
 
+def test_prompt_keeps_observations_and_examples_in_large_repositories(tmp_path):
+    (tmp_path / "big.py").write_text(
+        "".join(f"def function_number_{i}():\n    return helper_{i}()\n" for i in range(1000))
+        + "def huge():\n" + "    x = 1\n" * 40
+    )
+    (tmp_path / "test_big.py").write_text("def test_marker_example():\n    assert True\n")
+    index = build_index(tmp_path, ["."])
+    observations = [{"category": "logic", "test_id": "t::x", "summary": "OBSERVED"}]
+    prompt = build_prompt(index, index.regions[-1], "logic", observations)
+    assert "OBSERVED" in prompt and "test_marker_example" in prompt
+    assert prompt.count("def huge") == 1 and len(prompt) <= 24000
+    huge = index.regions[-1].model_copy(update={"source": "x" * 50000})
+    assert "OBSERVED" in build_prompt(index, huge, "logic", observations)
+
+
+def test_cache_key_separates_samples_and_replays_them(tmp_path):
+    client = CachedLLM(FakeLLM(), tmp_path / "cache", tmp_path / "ledger.json", "fake", 1, 5, 1, 1)
+    first = client.complete("a", sample="0:1")
+    assert not client.complete("a", sample="0:2").cached
+    assert client.complete("a", sample="0:1").cache_key == first.cache_key
+    assert client.entries[-1]["cached"]
+
+
+def test_random_arm_gets_feedback_and_one_shot_does_not(tmp_path, monkeypatch):
+    prompts: dict[str, list[str]] = {}
+    original = CachedLLM.complete
+
+    def complete(self, prompt, **kwargs):
+        prompts.setdefault(self.ledger.parent.name, []).append(prompt)
+        return original(self, prompt, **kwargs)
+
+    monkeypatch.setattr(CachedLLM, "complete", complete)
+    run_experiment(Config(
+        repo=ROOT / "examples/toy", source_dirs=["toy.py"], backend="fake", replay_only=False,
+        require_tag=False, arms=["one-shot", "random"], seeds=[1], rounds=3,
+        cache=tmp_path / "cache", runs=tmp_path / "runs",
+    ))
+    assert prompts["one-shot"] != prompts["random"]
+    assert all("OBSERVATIONS\n[]" in p for p in prompts["one-shot"])
+    assert "OBSERVATIONS\n[{" in prompts["random"][-1]
+
+
 def test_dedupe_ignores_test_name_and_formatting():
     _, key, count = validate_response("def test_a():\n assert 1 == 1", set())
     assert count == 1
@@ -133,9 +175,29 @@ def test_policy_learns_and_explores():
     regions = [Region(id="r", file="x.py", name="f", line=1, end_line=2, source="")]
     for _ in range(100):
         r, c = policy.choose(regions, result(), [])
-        policy.update(r.id, c, 10 if c == "boundary" else 0)
-    assert policy.counts["r"]["boundary"] > 80
-    assert all(n > 0 for n in policy.counts["r"].values())
+        policy.update(c, 10 if c == "boundary" else 0)
+    assert policy.counts["boundary"] > 80
+    assert all(n > 0 for n in policy.counts.values())
+
+
+def test_policy_shares_category_statistics_across_regions():
+    policy = Policy(1, exploration=0)
+    regions = [
+        Region(id=str(i), file=f"{i}.py", name="f", line=1, end_line=2, source="") for i in range(50)
+    ]
+    for _ in range(40):
+        _, c = policy.choose(regions, result(), [])
+        policy.update(c, 10 if c == "state" else 0)
+    assert policy.counts["state"] > 25
+
+
+def test_class_priority_excludes_nested_method_lines():
+    cls = Region(id="C", file="x.py", name="C", line=1, end_line=6, source="")
+    method = Region(id="C.f", file="x.py", name="C.f", line=2, end_line=6, source="")
+    policy = Policy(1, exploration=0)
+    chosen, _ = policy.choose([cls, method], result(statements={"x.py": [1, 2, 3, 4]}), [])
+    assert chosen.id == "C.f"
+    assert policy.history[-1]["priorities"] == {"C": 1, "C.f": 3}
 
 
 def test_llm_cache_budget_and_replay(tmp_path):
