@@ -36,3 +36,7 @@
 - Policy (2026-12-05): Category statistics are shared across regions because per-region statistics cannot accumulate in 10 rounds; region priority counts only lines the region owns. The H4 claim covers this shared bandit plus region priority.
 
 - Prompt budget (2026-12-05): Observations precede the target source; later sections are individually capped and the repository map is trimmed first.
+
+- Images (2026-12-05): All targets share `helia-runner:local`; the unbuilt `helia-cachetools:locked` reference is gone. tabulate's optional numpy/pandas/wcwidth are not installed, so 37 of its tests skip for every arm. Adding them is a pending dependency decision, not made here.
+
+- Evidence files (2026-12-05): `targets/runtime-audit.json` (~17 MB) and history evidence are CI artifacts and gitignored; the docs record their summary figures.
