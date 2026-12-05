@@ -33,7 +33,7 @@ class AnthropicProvider:
         import anthropic
 
         # Thinking is on for current models and shares max_tokens, so allow long non-streamed replies.
-        client = anthropic.Anthropic(max_retries=0, timeout=300)
+        client = anthropic.Anthropic(max_retries=0, timeout=600)
         try:
             response = client.messages.create(
                 model=model,

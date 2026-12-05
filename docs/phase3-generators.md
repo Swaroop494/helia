@@ -9,7 +9,7 @@ a separate session and is not covered here.
 | Item | Change |
 |---|---|
 | Observations tied to regions | Each prompt observation now carries its `region`. Failures from the target region fill the 10-item window first, then the most recent others. The failure summary no longer says "this region". Signatures are unchanged (they hash the exception type and message, not the summary). |
-| Truncated or refused replies | `LLMResponse` records `stop_reason`. A round whose reply stopped at `max_tokens` or `refusal` is rejected with that reason instead of a bare parse error. The client timeout rose from 60 s to 300 s because thinking shares `max_tokens`. |
+| Truncated or refused replies | `LLMResponse` records `stop_reason`. A round whose reply stopped at `max_tokens` or `refusal` is rejected with that reason instead of a bare parse error. The client timeout rose from 60 s to 600 s (the SDK default) because thinking shares `max_tokens`. |
 | Model and prices | `claude-opus-5-5` at $4 / $20 per 1M tokens (first-party API rates in the Claude API reference bundled with Claude Code, cached 2026-11-03). Set in the three experiment configs and the pilot config, with `max_tokens: 16000`. |
 | Pilot config | `configs/pilot-toolz.yaml`: toolz, seed 0, arms repo/one-shot/guided/random, 10 rounds, live. |
 | CoverUp bundles | `helia.baselines.build_coverup_bundle` and `scripts/package_coverup.py` write a `seed-N.json` bundle that `load_coverup` accepts. Manual procedure below. No launcher was added (decision A1 stands). |
@@ -52,7 +52,9 @@ The upstream CoverUp CLI has no monetary cap (decision A1), so the operator enfo
 1. Use a separate API key for CoverUp only, so its spend can be read separately in the Console. If
    the organization offers a spend limit on a workspace, put the key in a workspace limited to the
    arm budget (`budget_usd`, $5). Otherwise the limit is not enforced by the provider; stop the run
-   by hand. This was not checked against the account.
+   by hand. This was not checked against the account. The run must also stop at `max_calls`
+   API requests (10): `load_coverup` refuses a bundle with more calls or higher cost. Watch the
+   request count and stop by hand; no CoverUp flag for this was checked.
 2. Copy the pinned target checkout to a scratch folder. CoverUp writes tests into the repository,
    and the bundle's `target_hash` must come from the untouched checkout.
 3. Run the pinned CoverUp version in the copy with the same model as the experiment config
