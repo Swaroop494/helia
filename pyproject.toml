@@ -13,6 +13,13 @@ dependencies = ["pydantic>=2.10,<3", "PyYAML>=6,<7", "coverage>=7.6,<8", "pytest
 dev = ["ruff>=0.9", "mypy>=1.14", "types-PyYAML", "pytest-cov>=6"]
 coverup = ["coverup>=0.5"]
 plots = ["matplotlib>=3.9"]
+# Optional target test dependencies installed only in the runner image (tabulate extras).
+# numpy<2: the pinned 2022 tabulate tests use the removed "a32" dtype alias. Image is 3.12.
+targets = [
+  "numpy>=1.26,<2; python_version < '3.13'",
+  "pandas>=2.2,<3; python_version < '3.13'",
+  "wcwidth>=0.2",
+]
 
 [project.scripts]
 helia = "helia.cli:main"
