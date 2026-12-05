@@ -153,7 +153,7 @@ uv run helia schemas
 `uv.lock` is the resolved dependency source. The hash-pinned Docker dependency export is `requirements.lock`. Regenerate it with:
 
 ```sh
-uv export --frozen --no-dev --no-emit-project -o requirements.lock
+uv export --frozen --no-dev --no-emit-project --extra targets -o requirements.lock
 ```
 
 CI runs fake LLM tests. Docker integration tests run when `HELIA_DOCKER_IMAGE` is configured.

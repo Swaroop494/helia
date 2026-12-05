@@ -5,8 +5,8 @@
 See [audit section 12](audit-2026-12-05.md#12-phase-2-execution-2026-12-05). On Windows with
 Docker Desktop: image built, Docker integration test passed, all three targets qualified
 (3 runs each, under 11 s), Toolz historical bug confirmed, 74 tests passed with none skipped.
-`configs/experiment.yaml` now uses `helia-runner:local`. tabulate skips 37 tests that need
-numpy, pandas or wcwidth; whether to add them is open.
+`configs/experiment.yaml` now uses `helia-runner:local`. The image now includes tabulate's
+optional numpy, pandas and wcwidth (`targets` extra); tabulate runs 283 tests, 1 skipped.
 
 ## Validity fixes (2026-12-05)
 
