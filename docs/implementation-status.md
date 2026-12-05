@@ -1,12 +1,18 @@
 # Implementation and verification ledger
 
+## Phase 3 generators (2026-12-05)
+
+See [the Phase 3 record](phase3-generators.md). Done: observations name their region, truncated
+or refused replies are rejected with their stop reason, model and prices are set, a toolz pilot
+config and a CoverUp bundle packager exist. The paid pilot and CoverUp bundles were not run.
+
 ## Local execution (2026-12-05)
 
 See [audit section 12](audit-2026-12-05.md#12-phase-2-execution-2026-12-05). On Windows with
 Docker Desktop: image built, Docker integration test passed, all three targets qualified
 (3 runs each, under 11 s), Toolz historical bug confirmed, 74 tests passed with none skipped.
-`configs/experiment.yaml` now uses `helia-runner:local`. The image now includes tabulate's
-optional numpy, pandas and wcwidth (`targets` extra); tabulate runs 283 tests, 1 skipped.
+`configs/experiment.yaml` now uses `helia-runner:local`. tabulate skips 37 tests that need
+numpy, pandas or wcwidth; these were added later (see decisions, "Target extras"), leaving 1 skip.
 
 ## Validity fixes (2026-12-05)
 

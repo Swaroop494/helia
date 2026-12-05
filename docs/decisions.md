@@ -42,3 +42,11 @@
 - Images (2026-12-05): All targets share `helia-runner:local`; the unbuilt `helia-cachetools:locked` reference is gone. tabulate's optional numpy/pandas/wcwidth are not installed, so 37 of its tests skip for every arm. Adding them is a pending dependency decision, not made here.
 
 - Evidence files (2026-12-05): `targets/runtime-audit.json` (~17 MB) and history evidence are CI artifacts and gitignored; the docs record their summary figures.
+
+- Observations (2026-12-05): Each observation names its region and the target region's failures fill the window first. Filtering to the target region only was rejected: with 72-181 regions and 10 rounds, most prompts would get no feedback.
+
+- Generator model (2026-12-05): `claude-opus-5-5` with `max_tokens: 16000`, because its thinking cannot be disabled and shares `max_tokens`. Server-side refusal fallbacks are not enabled: a fallback model's tests would enter an arm under another model's name and break the CoverUp model match. A refusal rejects the round instead.
+
+- CoverUp (2026-12-05): Bundles are packaged from a manual, operator-capped run (see `docs/phase3-generators.md`); decision A1 (no automatic launcher) stands.
+
+- Target extras (2026-12-05): The runner image installs tabulate's optional numpy (<2, for the pinned tests' dtype aliases), pandas and wcwidth through the `targets` extra in `requirements.lock`. tabulate now skips 1 test instead of 37, so mutants on those paths are reachable by every arm. All three targets re-qualified locally (3 runs each; tabulate ~18 s).

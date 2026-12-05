@@ -224,9 +224,26 @@ def test_live_request_sends_no_sampling_parameters(monkeypatch):
         def create(self, **kwargs):
             sent.update(kwargs)
             usage = type("Usage", (), {"input_tokens": 1, "output_tokens": 1})
-            return type("Response", (), {"content": [], "usage": usage})
+            return type("Response", (), {"content": [], "usage": usage, "stop_reason": "end_turn"})
 
     monkeypatch.setenv("ANTHROPIC_API_KEY", "not-a-real-key")
     monkeypatch.setattr(anthropic, "Anthropic", Client)
     AnthropicProvider(live=True).complete("model", "prompt", {"max_tokens": 128})
     assert set(sent) == {"model", "messages", "max_tokens"}
+
+
+def test_coverup_bundle_round_trips_through_importer(tmp_path):
+    from helia.baselines import build_coverup_bundle, load_coverup
+    from helia.io import tree_hash, write_json
+
+    repo, tests = tmp_path / "repo", tmp_path / "generated"
+    repo.mkdir()
+    tests.mkdir()
+    (repo / "m.py").write_text("x = 1\n")
+    (tests / "test_m.py").write_text("def test_x():\n    assert True\n")
+    bundle = build_coverup_bundle(repo, tests, 3, "claude-opus-5-5", "0.0", 0.5, 4)
+    write_json(tmp_path / "bundle/seed-3.json", bundle)
+    loaded = load_coverup(tmp_path / "bundle", tree_hash(repo), 3, "claude-opus-5-5", 1, 10)
+    assert loaded.tests == {"test_m.py": "def test_x():\n    assert True\n"}
+    with pytest.raises(ValueError, match="budget"):
+        load_coverup(tmp_path / "bundle", tree_hash(repo), 3, "claude-opus-5-5", 0.1, 10)

@@ -47,7 +47,7 @@ def analyse(results, mutants):
                 region=mutant.region,
                 mutant_id=mutant.id,
                 test_id=failure.get("nodeid", "suite"),
-                summary=f"{summary} in a test of this region; inspect original semantics.",
+                summary=f"{summary} after the listed region was mutated; inspect its original semantics.",
             )
     return list(records.values())
 

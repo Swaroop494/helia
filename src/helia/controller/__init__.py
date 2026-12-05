@@ -276,9 +276,12 @@ def _run_arm(config, index, mutants, executor, arm, seed, directory, target_hash
                     [f.model_dump() for f in failures.values()] if arm != "one-shot" else [],
                 )
                 # Arm is left out of the sample id so identical prompts stay paired across arms.
-                response = llm.complete(
+                reply = llm.complete(
                     prompt, max_tokens=config.max_tokens, sample=f"{seed}:{round_number}"
-                ).text
+                )
+                if reply.stop_reason in {"max_tokens", "refusal"}:
+                    raise ValueError(f"Response stopped early: {reply.stop_reason}")
+                response = reply.text
             source, key, num_tests = validate_response(response, seen, list(generated.values()))
             count += num_tests
             seen.add(key)
