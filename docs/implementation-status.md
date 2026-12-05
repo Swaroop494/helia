@@ -6,6 +6,14 @@ See [the Phase 3 record](phase3-generators.md). Done: observations name their re
 or refused replies are rejected with their stop reason, model and prices are set, a toolz pilot
 config and a CoverUp bundle packager exist. The paid pilot and CoverUp bundles were not run.
 
+## Local execution (2026-12-05)
+
+See [audit section 12](audit-2026-12-05.md#12-phase-2-execution-2026-12-05). On Windows with
+Docker Desktop: image built, Docker integration test passed, all three targets qualified
+(3 runs each, under 11 s), Toolz historical bug confirmed, 74 tests passed with none skipped.
+`configs/experiment.yaml` now uses `helia-runner:local`. tabulate skips 37 tests that need
+numpy, pandas or wcwidth; whether to add them is open.
+
 ## Validity fixes (2026-12-05)
 
 See [the audit and completion plan](audit-2026-12-05.md). Fixed: the `random` arm duplicated
@@ -95,10 +103,9 @@ sampling parameter current models reject. Verified locally with fakes only.
 
 ## Limitations and unfinished scope
 
-- Docker Desktop and WSL are installed on the Windows host (checked 2026-12-05), but the
-  engine was not running. The Docker image build, sandbox integration test and pinned
-  target suite qualification are recorded as passing in an earlier Linux CI run. Local
-  Windows execution still needs verification.
+- The Docker image build, sandbox integration test, pinned target qualification and
+  historical check pass both in Linux CI and locally on Windows with Docker Desktop
+  (2026-12-05).
 - Three target commits are pinned and checked out. Static audit verifies permissive licence
   texts and 1k-10k source lines (see `targets/static-audit.json`). CI runs their original
   suites three times in Docker, requires each to pass within one minute and uploads its
@@ -132,8 +139,9 @@ sampling parameter current models reject. Verified locally with fakes only.
   bundle importer until a metered gateway is available. Inspected upstream source:
   https://github.com/plasma-umass/coverup/blob/main/src/coverup/coverup.py.
 
-Start Docker Desktop, then rerun the Docker integration and target
-qualification checks. Supply the Anthropic model, price, cap and key; prepare metered
+Docker checks pass locally. Next: tie observations to the target region (audit section 10)
+and decide the tabulate optional dependencies. Then supply the Anthropic model, price, cap and
+key; run a one-seed live pilot on toolz; prepare metered
 CoverUp bundles; freeze and tag source/configuration; then run the three target
 configurations with ten seeds each and write the measured hypothesis report.
 

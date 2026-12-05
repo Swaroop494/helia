@@ -31,8 +31,8 @@ up to twice with a fresh reservation, so a slow model can use up calls faster th
 
 ## Live pilot: not run
 
-Blocked on three things: `ANTHROPIC_API_KEY` is not set, the Docker engine is Phase 2's work, and
-paid calls need the owner's approval. When all three are in place:
+Docker now works (Phase 2). Still blocked on `ANTHROPIC_API_KEY`, which is not set, and on the
+owner's approval for paid calls. When all three are in place:
 
 ```
 helia doctor
@@ -71,6 +71,12 @@ The upstream CoverUp CLI has no monetary cap (decision A1), so the operator enfo
 whose cost or call count exceeds the arm budget. No bundles have been produced.
 
 ## Verification
+
+After merging Phase 2: with `HELIA_DOCKER_IMAGE=helia-runner:local`, pytest 76 passed
+(Docker integration included); `helia run configs/pilot-toolz.yaml --dry-run` validates
+against the real toolz checkout.
+
+Before the merge:
 
 Windows, Python 3.12, fakes only: pytest 75 passed, 1 skipped (Docker integration); ruff and mypy
 pass; `helia run configs/demo.yaml` completes; `helia estimate` validates the pilot and the three
