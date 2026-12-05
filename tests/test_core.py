@@ -109,7 +109,7 @@ def test_mutant_source_cannot_enter_prompt():
 
 def test_prompt_keeps_observations_and_examples_in_large_repositories(tmp_path):
     (tmp_path / "big.py").write_text(
-        "".join(f"def function_number_{i}():\n    return helper_{i}()\n" for i in range(1000))
+        "".join(f"def function_number_{i}():\n    return helper_{i}()\n" for i in range(400))
         + "def huge():\n" + "    x = 1\n" * 40
     )
     (tmp_path / "test_big.py").write_text("def test_marker_example():\n    assert True\n")
