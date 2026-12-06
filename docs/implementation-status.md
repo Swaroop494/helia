@@ -1,5 +1,12 @@
 # Implementation and verification ledger
 
+## Phase 4 experiments (2026-12-06)
+
+See [the campaign runbook](campaign.md). Done: `helia aggregate` (cross-repository pooling,
+Holm correction, H2 failure-discovery AUC, H4 late-reward and category-share trajectories) and
+the [threats to validity](threats-to-validity.md). Not done: the live pilot, CoverUp bundles,
+freeze tag, 3x5x10 campaign and results; they need the API key and approval.
+
 ## Phase 3 generators (2026-12-05)
 
 See [the Phase 3 record](phase3-generators.md). Done: observations name their region, truncated

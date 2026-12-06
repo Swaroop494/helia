@@ -247,3 +247,49 @@ def test_coverup_bundle_round_trips_through_importer(tmp_path):
     assert loaded.tests == {"test_m.py": "def test_x():\n    assert True\n"}
     with pytest.raises(ValueError, match="budget"):
         load_coverup(tmp_path / "bundle", tree_hash(repo), 3, "claude-opus-5-5", 0.1, 10)
+
+
+def _fake_run(root, repo, arm, seed, killed, policy=None, synthetic=False):
+    from helia.io import write_json
+
+    run = root / f"{repo}-{arm}-{seed}"
+    write_json(run / "manifest.json", {"synthetic": synthetic, "config": {"repo": f"x/{repo}"}})
+    folder = run / f"seed-{seed}" / arm
+    final = {"arm": arm, "seed": seed, "heldout_killed": killed, "heldout_total": 10,
+             "coverage": 0.5, "unique_failures": killed, "cost_usd": 1.0, "round": 3}
+    rounds = [{"round": n, "unique_failures": killed * n // 2, "heldout_killed": None}
+              for n in (1, 2)] + [final]
+    write_json(folder / "complete.json", {"final": final})
+    write_json(folder / "metrics.json", rounds)
+    if policy:
+        write_json(folder / "policy.json", {"history": policy})
+
+
+def test_aggregate_pools_repos_with_holm_and_guards(tmp_path):
+    import pytest
+
+    from helia.controller.aggregate import aggregate, holm, load_runs
+
+    history = [{"category": "type", "reward": r} for r in (0, 1, 1, 2)]
+    for repo in ("a", "b"):
+        for seed in range(6):
+            _fake_run(tmp_path, repo, "guided", seed, 6 + seed % 2, history)
+            _fake_run(tmp_path, repo, "one-shot", seed, 3 + seed % 2)
+            _fake_run(tmp_path, repo, "random", seed, 4, [{"category": "type", "reward": 0}])
+    data, synthetic = load_runs([tmp_path])
+    result = aggregate(data, synthetic)
+    pooled = result["pooled"]["H1_guided_vs_one_shot"]
+    assert pooled["n"] == 6 and abs(pooled["mean_difference"] - 0.3) < 1e-9
+    assert pooled["verdict"] == "supported" and pooled["p_holm"] >= pooled["p"]
+    assert result["pooled"]["H4_guided_vs_random_late_reward"]["mean_difference"] == 1.5
+    assert result["pooled"]["H1_guided_vs_repo"]["verdict"] == "insufficient evidence"
+    assert result["trajectories"]["guided"]["mean_top_category_share"] == 1
+    adjusted = {"x": {"p": 0.01, "ci95": [1, 2]}, "y": {"p": 0.02, "ci95": [1, 2]}}
+    holm(adjusted)
+    assert adjusted["x"]["p_holm"] == 0.02 and adjusted["y"]["p_holm"] == 0.02
+    _fake_run(tmp_path, "c", "guided", 0, 1, synthetic=True)
+    with pytest.raises(ValueError, match="synthetic"):
+        load_runs([tmp_path])
+    _fake_run(tmp_path / "again", "a", "guided", 0, 1)
+    with pytest.raises(ValueError, match="Duplicate"):
+        load_runs([tmp_path / "a-guided-0", tmp_path / "again" / "a-guided-0"])

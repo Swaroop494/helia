@@ -33,6 +33,9 @@ def main():
             cmd.add_argument("--kill-weight", type=float, nargs="+", default=[0.5, 1, 2])
     for name in ["report", "plot"]:
         commands.add_parser(name).add_argument("run_dir", type=Path)
+    aggregate = commands.add_parser("aggregate", help="Pool finished runs across repositories")
+    aggregate.add_argument("output", type=Path)
+    aggregate.add_argument("run_dirs", type=Path, nargs="+")
     schemas = commands.add_parser("schemas")
     schemas.add_argument("output", type=Path, nargs="?", default=Path("contracts/schemas"))
     history = commands.add_parser("verify-fix")
@@ -60,6 +63,10 @@ def main():
                 failed |= "error" in result
             if failed:
                 parser.exit(1, "helia: matrix contains failed runs; see results above\n")
+        elif args.command == "aggregate":
+            from helia.controller.aggregate import write_aggregate
+
+            print(write_aggregate(args.run_dirs, args.output).resolve())
         elif args.command == "schemas":
             import contracts.models as models
 
