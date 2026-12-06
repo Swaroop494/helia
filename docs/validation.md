@@ -30,6 +30,6 @@ confirmed a curated Toolz bug by passing on the fixed code and failing after rev
 its implementation patch. See [the passing CI run](https://github.com/Swaroop494/helia/actions/runs/42813421736)
 and its target audit and historical evidence artifacts.
 
-No target test suite or generated test was executed on the Windows host. Docker Desktop
-requires WSL configuration there. No paid API calls were made, and no H1-H5 research
-claim has been measured.
+Superseded by Phase 2 (2026-12-05): the target suites now run in Docker Desktop on Windows
+(WSL 2 backend) and the historical check passes locally. No paid API calls were made, and no
+H1-H5 research claim has been measured.
