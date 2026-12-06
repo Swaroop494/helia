@@ -151,6 +151,7 @@ Checked against the repository on 2026-12-06. Items marked done are not open wor
 | Observations tied to target region (audit section 10) | follow-up | Done | [Phase 3](phase3-generators.md) |
 | tabulate optional dependencies | 7 | Done (decision in [decisions](decisions.md)) | Phase 2 |
 | Docker image build, Docker integration test, target qualification | 6, 8 | Done on Windows Docker Desktop (2026-12-05); CI last confirmed on Phase 1 HEAD, not re-checked on current HEAD | Phase 2 |
+| Campaign configs set `replay_only: true`, so `--live` makes no paid calls | 12 | Open, pre-freeze | Decision: set `false` in the three experiment configs, commit, then tag. Spend-enabling, so owner approval is needed. `estimate` shows a $0 cap until then. |
 | Live pilot, toolz, one seed | 9 | Open | Needs `ANTHROPIC_API_KEY` and spend approval (about $15 cap, 30 calls) |
 | CoverUp bundles | 10 | Open | Manual, operator-capped run; no spend-cap hook upstream (A1) |
 | Freeze tag (`v1.0-freeze`) | 11 | Open | After the pilot; any later commit, including docs, needs a new tag |
@@ -177,7 +178,8 @@ refuses resume of earlier runs and requires a new freeze tag. Decide whether the
   https://github.com/plasma-umass/coverup/blob/main/src/coverup/coverup.py.
 
 Order: supply the Anthropic key and approve spend; run the one-seed live pilot on toolz;
-produce CoverUp bundles; decide on the Phase 5 items above; freeze and tag; run the three
+produce CoverUp bundles; decide the campaign `replay_only` value and the Phase 5 items above;
+commit, then freeze and tag; run the three
 target configurations with ten seeds each; aggregate and write the measured report. See the
 [execution guide](execution-guide.md) for the commands.
 

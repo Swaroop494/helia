@@ -137,12 +137,17 @@ it to learn the artifacts and to smoke-test the pipeline.
 ### 3.1 Inspect the configuration
 
 ```sh
+mkdir -p runs
 uv run helia index configs/demo.yaml > runs/demo-index.json
 uv run helia estimate configs/demo.yaml
 ```
 
-`index` prints the parsed repository index (files, functions, classes, tests) as JSON; redirect it,
-since it is long. `estimate` prints call count, cost cap and a time estimate. Both are offline.
+PowerShell: `New-Item -ItemType Directory -Force runs | Out-Null`, then
+`uv run helia index configs/demo.yaml | Out-File -Encoding utf8 runs/demo-index.json`. Windows PowerShell 5.1
+writes `>` redirects as UTF-16, so use `Out-File -Encoding utf8` there.
+
+`index` prints the parsed repository index (files, functions, classes, tests) as JSON; the output is
+long, so write it to a file. `estimate` prints call count, cost cap and a time estimate. Both are offline.
 
 ### 3.2 Run the experiment
 
@@ -213,9 +218,10 @@ This writes `learning-curves.png` next to the SVG. Without the extra, `helia plo
 uv run helia aggregate runs/demo-aggregate runs/<run-id>
 ```
 
-This writes `aggregate.json` and `aggregate.md` in `runs/demo-aggregate`. The pooled rows
-read `synthetic data; no research conclusion`. Pooling needs two or more repositories, and
-the demo has one, so the per-repository table is the only one with content.
+This writes `aggregate.json` and `aggregate.md` in `runs/demo-aggregate`. Every verdict reads
+`synthetic data; no research conclusion`, and every difference is `-`. The demo has 3 seeds, but
+aggregation needs at least 5 paired seeds (`MIN_SEEDS = 5`), and pooling needs two or more repositories.
+The demo has one repository and three seeds, so this output checks the pipeline only.
 
 Give `aggregate` a specific run folder, or a runs folder you control. It takes every
 `*/manifest.json` inside a directory it is given. The demo `runs/` folder also contains older
@@ -340,10 +346,18 @@ Remove-Item Env:ANTHROPIC_API_KEY
 unset ANTHROPIC_API_KEY
 ```
 
-Live calls need **both** the key in the environment **and** the `--live` flag. Without `--live`,
-an experiment with a Docker backend replays cached responses only and fails with
-`Replay cache miss` if an entry is absent. The live path is `AnthropicProvider.complete`; it raises
-`Paid requests require --live and ANTHROPIC_API_KEY` if either is missing.
+A live model call needs three conditions, all true at once:
+
+1. the key in the environment,
+2. the `--live` flag, and
+3. `replay_only: false` in the config.
+
+The key and flag alone are not enough. The controller computes replay mode as
+`replay_only or (docker and not live)`, so `replay_only: true` replays from the cache even with
+`--live`. The pilot config sets `replay_only: false`. The three campaign configs currently set
+`replay_only: true`; see Stage 10. Without `--live`, a Docker-backed run replays only and fails with
+`Replay cache miss` if an entry is absent. If the key is missing, `AnthropicProvider.complete` raises
+`Paid requests require --live and ANTHROPIC_API_KEY`.
 
 ---
 
@@ -407,7 +421,14 @@ Live experiment configs set `require_tag: true`, so a live run starts only from 
 
 1. Decide the Phase 5 items in the [remaining-work table](implementation-status.md#remaining-work-and-phase-mapping-2026-12-06). Steps 17 and 18 change
    `src/`, which changes the implementation hash.
-2. Confirm the Helia tree and each target are clean:
+2. **Decide the campaign's `replay_only` value.** The three campaign configs
+   (`configs/experiment.yaml`, `experiment-toolz.yaml`, `experiment-tabulate.yaml`) set
+   `replay_only: true`, which blocks live generation even with `--live` (Stage 7). Setting it to
+   `false` is a spend-enabling change, so it needs owner approval. It also changes the config and
+   therefore run identity, so make it before tagging and before any campaign run. Check the result with
+   `uv run helia estimate configs/experiment-toolz.yaml`: `api_spend_cap_usd` is `0` while
+   `replay_only` is true, and it should show the cap once the value is `false`.
+3. Confirm the Helia tree and each target are clean (the `replay_only` change in step 2 must already be committed):
 
    ```sh
    git status --porcelain                                     # must print nothing
@@ -416,13 +437,13 @@ Live experiment configs set `require_tag: true`, so a live run starts only from 
    git -C targets/checkouts/tabulate status --porcelain
    ```
 
-3. Tag the final commit:
+4. Tag the final commit:
 
    ```sh
    git tag v1.0-freeze
    ```
 
-4. Check that the tag resolves to `HEAD`: `git describe --exact-match --tags HEAD`.
+5. Check that the tag resolves to `HEAD`: `git describe --exact-match --tags HEAD`.
 
 Any later commit, including a documentation commit, must be tagged before a live run will start,
 because the tag must be on `HEAD`. Pilot runs can use an untagged tree (`require_tag: false`), but
@@ -532,7 +553,8 @@ environment.
 | `Resume refused: runner image changed` | Image was rebuilt with a different ID | Rebuild to the same image, or start a new run |
 | `Experiments require a clean tagged Helia checkout and clean pinned target` | `require_tag` is true and HEAD is untagged or dirty | Stage 10. Pilot configs set `require_tag: false`. |
 | `Paid requests require --live and ANTHROPIC_API_KEY` | Live call without the flag or key | Stage 7 |
-| `Replay cache miss: ...` | A non-live run needs a response that was never cached | Add `--live` with the key, or run only what is cached |
+| `Replay cache miss: ...` | A run is replaying and needs a response that was never cached. This happens without `--live`, or with `--live` when the config has `replay_only: true`. | Without `--live`, add it with the key. With `--live`, set `replay_only: false` in the config (owner approval; Stage 10). |
+| Live campaign replays and spends nothing (`api_spend_cap_usd: 0` in `estimate`) | `replay_only: true` in the config | Same as above: Stage 10 step 2 |
 | `Run is locked; owner not verified dead` | Another process holds the run lock, or a crash left a lock whose owner cannot be verified | Confirm no Helia process is running. Helia reclaims only locks whose owner it can verify as dead on the same host. Otherwise investigate manually. |
 | `Lock acquisition in progress or interrupted` | A previous acquisition did not finish | Wait for the other process; if none is running, investigate the lock file before removing it |
 | `run_id must be a single directory name` | `--run-id` contains a path | Use a plain name |

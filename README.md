@@ -180,9 +180,13 @@ Only a repository snapshot and a disposable output directory are mounted. The
 containers. Docker protects against ordinary test code; it is not a guarantee against
 kernel exploits or hostile hardware.
 
-**Live calls need two switches.** A paid request requires `--live` **and** `ANTHROPIC_API_KEY`.
-Without `--live`, a Docker-backed experiment replays cached responses only and fails on any
-cache miss. `helia doctor` reports whether the key is present without printing it.
+**Live calls need three conditions.** A paid request requires the `--live` flag, the
+`ANTHROPIC_API_KEY` environment variable, **and** `replay_only: false` in the configuration. With
+`replay_only: true` (the default, and the setting in the three campaign configs), a run replays
+cached responses even with `--live`, and fails on any cache miss. Without `--live`, a Docker-backed
+run also replays only. `helia doctor` reports whether the key is present without printing it.
+Changing the campaign configs to `replay_only: false` is a spend-enabling decision and is pending
+(see the [remaining-work table](docs/implementation-status.md#remaining-work-and-phase-mapping-2026-12-06)).
 
 **Budgets are reserved before spending.** Each generating arm has a dollar cap (`budget_usd`)
 and a call cap (`max_calls`). Each request reserves its worst-case cost before it is sent. A run
@@ -360,7 +364,7 @@ is `schema_version: 3`.
 | `model` | string | empty | Model identifier. Required for generating arms with the `docker` backend. |
 | `input_per_million` | float | `0` | Input price per million tokens. Must be above 0 for generating arms. |
 | `output_per_million` | float | `0` | Output price per million tokens. Must be above 0 for generating arms. |
-| `replay_only` | boolean | `true` | When true, cache misses are errors. |
+| `replay_only` | boolean | `true` | When true, the run replays from the cache only: cache misses are errors, and live calls are blocked even with `--live`. The pilot sets `false`. The campaign configs currently set `true`, so they cannot make paid calls until it is changed. |
 | `cache` | path | `.helia-cache` | Response cache, shared across runs. |
 | `runs` | path | `runs` | Output root for run folders. |
 | `exploration` | float | `0.15` | 0 to 1. Exploration term in the policy's choice rules, including the UCB category bandit. |
@@ -388,7 +392,9 @@ Example configurations:
 | [configs/history-toolz.yaml](configs/history-toolz.yaml) | Historical-fix check for the Toolz `merge_with` bug. |
 
 Campaign configs set `replay_only: true` and `require_tag: true`. The pilot sets
-`replay_only: false` and `require_tag: false`, and it covers one seed only.
+`replay_only: false` and `require_tag: false`, and it covers one seed only. Because the campaign
+configs replay only, a live campaign would make no paid calls until `replay_only` is changed. That
+change is a pending decision, and it must be committed and tagged before the campaign starts.
 
 ## Command reference
 
@@ -504,6 +510,14 @@ Example bundle:
 - **Tags.** Live campaign configs refuse to run unless HEAD carries a tag and both trees are clean.
 - **Stability.** Each target's original suite must pass repeatedly before a run is scored, and results
   are only meaningful when the target is unchanged during the run.
+- **Index limits.** Indexing refuses repositories above 10,000 Python files, 2 MB per file or 50 MB of
+  source in total. Ignored directories such as `.venv` are pruned first. Python encoding declarations are
+  honoured, and invalid files are recorded in `parse_errors` rather than silently dropped.
+- **Replay budget.** A cached response is charged against the logical arm budget on replay, so a
+  resumed run cannot exceed its caps by replaying. A reservation for a paid request that was interrupted
+  stays charged, conservatively.
+- **Config errors.** Malformed configuration errors are written to stderr and exit with status 1. Ctrl+C
+  exits with status 130; rerun the same command to resume.
 
 Do not change the target repository or the shared cache during a run.
 
