@@ -28,7 +28,8 @@ two or more repositories; one repository still gets its own corrected table.
    arms are unaffected) and H5 is reported as insufficient evidence.
 4. Freeze: the tree must be clean, the targets clean, and HEAD exactly tagged, or live runs are
    refused (`require_tag`). Run `git tag v1.0-freeze` on the final commit. Any later commit,
-   including documentation, requires a new tag and discards resume ability.
+   including documentation, must be tagged before live runs or resumes can start, because the tag
+   must be on HEAD.
 5. Campaign: `helia experiment configs/experiment.yaml configs/experiment-toolz.yaml configs/experiment-tabulate.yaml --live`.
    Worst case is about $126 per target; interrupt and rerun the same command to resume.
 6. `helia report <run-dir>` per tuple is automatic. Then `helia aggregate runs/campaign-summary runs/campaign`.
