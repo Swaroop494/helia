@@ -9,6 +9,7 @@ from pathlib import Path
 from helia.io import write_json
 
 RESAMPLES = 2000
+MIN_SEEDS = 5  # fewer paired seeds give a degenerate bootstrap
 
 
 def load_runs(paths: list[Path]) -> tuple[dict, bool]:
@@ -22,21 +23,28 @@ def load_runs(paths: list[Path]) -> tuple[dict, bool]:
         raise ValueError("No run folders with a manifest found")
     data: dict = {}
     synthetic = set()
+    hashes: dict[str, str] = {}
     for run in dirs:
-        manifest = json.loads((run / "manifest.json").read_text())
-        synthetic.add(bool(manifest["synthetic"]))
-        repo = Path(manifest["config"]["repo"]).name
-        for done in run.glob("seed-*/*/complete.json"):
-            final = json.loads(done.read_text())["final"]
-            policy = done.parent / "policy.json"
-            slot = data.setdefault(repo, {}).setdefault(final["arm"], {})
-            if final["seed"] in slot:
-                raise ValueError(f"Duplicate result: {repo} {final['arm']} seed {final['seed']}")
-            slot[final["seed"]] = {
-                "final": final,
-                "rounds": json.loads((done.parent / "metrics.json").read_text()),
-                "policy": json.loads(policy.read_text()) if policy.exists() else None,
-            }
+        try:
+            manifest = json.loads((run / "manifest.json").read_text())
+            synthetic.add(bool(manifest["synthetic"]))
+            repo = Path(manifest["config"]["repo"]).name
+            if hashes.setdefault(repo, manifest["target_hash"]) != manifest["target_hash"]:
+                raise ValueError(f"{repo} appears with two different target contents")
+            for done in run.glob("seed-*/*/complete.json"):
+                final = json.loads(done.read_text())["final"]
+                policy = done.parent / "policy.json"
+                slot = data.setdefault(repo, {}).setdefault(final["arm"], {})
+                if final["seed"] in slot:
+                    raise ValueError(f"Duplicate result: {repo} {final['arm']} seed {final['seed']}")
+                slot[final["seed"]] = {
+                    "final": final,
+                    "planned_rounds": manifest["config"]["rounds"],
+                    "rounds": json.loads((done.parent / "metrics.json").read_text()),
+                    "policy": json.loads(policy.read_text()) if policy.exists() else None,
+                }
+        except (KeyError, OSError, json.JSONDecodeError) as exc:
+            raise ValueError(f"Unreadable run folder {run}: {exc!r}") from exc
     if len(synthetic) > 1:
         raise ValueError("Refusing to aggregate synthetic and measured runs together")
     return data, synthetic.pop()
@@ -52,10 +60,20 @@ def _efficiency(e):
     return f["heldout_killed"] / f["cost_usd"] if f["cost_usd"] > 0 else None
 
 
-def _failure_auc(e):
+def _failure_curve(e) -> list[int]:
+    """Unique failures after each planned round; an arm stopped early keeps its last count."""
     # Generation rounds only: the last record adds held-out results to the final round.
-    rows = [r["unique_failures"] for r in e["rounds"] if r["round"] >= 1 and r["heldout_killed"] is None]
-    return sum(rows) if rows else None
+    seen = {r["round"]: r["unique_failures"] for r in e["rounds"]
+            if r["round"] >= 1 and r["heldout_killed"] is None}
+    curve, last = [], 0
+    for n in range(1, e["planned_rounds"] + 1):
+        last = seen.get(n, last)
+        curve.append(last)
+    return curve
+
+
+def _failure_auc(e):
+    return sum(_failure_curve(e)) if e["final"]["arm"] != "repo" else None
 
 
 def _late_reward(e):
@@ -76,7 +94,7 @@ HYPOTHESES = {
 
 def bootstrap_difference(diffs: list[float], seed: int = 0) -> dict:
     """Paired bootstrap of the mean difference; p is two-sided with add-one smoothing."""
-    if len(diffs) < 2:
+    if len(diffs) < MIN_SEEDS:
         return {"n": len(diffs), "verdict": "insufficient evidence"}
     rng = random.Random(seed)
     means = sorted(
@@ -130,9 +148,9 @@ def aggregate(data: dict, synthetic: bool) -> dict:
     # Pooled: one difference per seed, averaged over repositories that have that seed.
     pooled = {}
     for name, per_repo_diffs in pooled_inputs.items():
-        seeds = sorted({s for d in per_repo_diffs for s in d})
+        seeds = sorted(set.intersection(*(set(d) for d in per_repo_diffs)) if per_repo_diffs else set())
         pooled[name] = (
-            bootstrap_difference([statistics.mean(d[s] for d in per_repo_diffs if s in d) for s in seeds])
+            bootstrap_difference([statistics.mean(d[s] for d in per_repo_diffs) for s in seeds])
             if len(data) >= 2 else {"n": 0, "verdict": "insufficient evidence: needs 2+ repositories"}
         )
     holm(pooled)
@@ -149,9 +167,13 @@ def aggregate(data: dict, synthetic: bool) -> dict:
         "per_repository": per_repo,
         "trajectories": trajectories(data),
         "method": (
-            "Per-seed paired differences; pooled differences average repositories within a seed. "
+            "Per-seed paired differences (at least 5 seeds). Pooled differences average repositories over "
+            "seeds present in every repository; repository variance is not modelled, so a pooled "
+            "verdict is not a claim of generality - read the per-repository tables. "
             f"{RESAMPLES} bootstrap resamples; two-sided p; Holm correction within each family "
-            "of the listed hypotheses. Per-repository families are exploratory."
+            "of the listed hypotheses; the interval is not widened for multiplicity, so a verdict needs "
+            "both an interval excluding zero and a Holm p below 0.05. Per-repository tables are "
+            "corrected separately and are exploratory."
         ),
     }
 
@@ -163,9 +185,8 @@ def trajectories(data: dict) -> dict:
         for arm, seeds in per_arm.items():
             for entry in seeds.values():
                 bucket = arms.setdefault(arm, {"failures": {}, "shares": []})
-                for r in entry["rounds"]:
-                    if r["round"] >= 1 and r["heldout_killed"] is None:
-                        bucket["failures"].setdefault(r["round"], []).append(r["unique_failures"])
+                for n, count in enumerate(_failure_curve(entry), 1):
+                    bucket["failures"].setdefault(n, []).append(count)
                 choices = Counter(h["category"] for h in (entry["policy"] or {}).get("history", []))
                 if choices:
                     bucket["shares"].append(max(choices.values()) / sum(choices.values()))

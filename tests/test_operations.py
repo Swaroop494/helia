@@ -253,7 +253,8 @@ def _fake_run(root, repo, arm, seed, killed, policy=None, synthetic=False):
     from helia.io import write_json
 
     run = root / f"{repo}-{arm}-{seed}"
-    write_json(run / "manifest.json", {"synthetic": synthetic, "config": {"repo": f"x/{repo}"}})
+    write_json(run / "manifest.json", {"synthetic": synthetic, "target_hash": repo,
+                                       "config": {"repo": f"x/{repo}", "rounds": 2}})
     folder = run / f"seed-{seed}" / arm
     final = {"arm": arm, "seed": seed, "heldout_killed": killed, "heldout_total": 10,
              "coverage": 0.5, "unique_failures": killed, "cost_usd": 1.0, "round": 3}
@@ -287,6 +288,11 @@ def test_aggregate_pools_repos_with_holm_and_guards(tmp_path):
     adjusted = {"x": {"p": 0.01, "ci95": [1, 2]}, "y": {"p": 0.02, "ci95": [1, 2]}}
     holm(adjusted)
     assert adjusted["x"]["p_holm"] == 0.02 and adjusted["y"]["p_holm"] == 0.02
+    stopped = {"final": {"arm": "guided"}, "planned_rounds": 4,
+               "rounds": [{"round": 1, "unique_failures": 2, "heldout_killed": None}]}
+    from helia.controller.aggregate import _failure_auc
+
+    assert _failure_auc(stopped) == 8  # carried forward, not 2
     _fake_run(tmp_path, "c", "guided", 0, 1, synthetic=True)
     with pytest.raises(ValueError, match="synthetic"):
         load_runs([tmp_path])

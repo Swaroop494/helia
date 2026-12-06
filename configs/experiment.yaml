@@ -23,5 +23,5 @@ replay_only: true
 require_tag: true
 coverup_bundle: ../targets/coverup/cachetools
 cache: ../.helia-cache
-runs: ../runs
+runs: ../runs/campaign
 

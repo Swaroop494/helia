@@ -31,7 +31,9 @@ two or more repositories; one repository still gets its own corrected table.
    including documentation, requires a new tag and discards resume ability.
 5. Campaign: `helia experiment configs/experiment.yaml configs/experiment-toolz.yaml configs/experiment-tabulate.yaml --live`.
    Worst case is about $126 per target; interrupt and rerun the same command to resume.
-6. `helia report <run-dir>` per tuple is automatic. Then `helia aggregate runs/aggregate runs`.
+6. `helia report <run-dir>` per tuple is automatic. Then `helia aggregate runs/campaign-summary runs/campaign`.
+   Campaign tuples live under `runs/campaign` so the demo and pilot runs are never pooled; after
+   a config change, delete stale tuple folders (the duplicate-result error names them).
 7. Confirm bug leads by hand and curate more historical fixes (`helia bugcheck`); fill in the
    results and update the threats document with the measured numbers.
 

@@ -90,6 +90,7 @@ helia run CONFIG [--run-id NAME] [--live | --dry-run]
 helia experiment CONFIG [CONFIG ...] [--live]
 helia estimate CONFIG
 helia report RUN_DIRECTORY
+helia aggregate OUTPUT_DIRECTORY RUN_DIRECTORY [RUN_DIRECTORY ...]
 helia plot RUN_DIRECTORY
 helia bugcheck CONFIG FIX_COMMIT RUN_DIRECTORY [--output evidence.json]
 helia verify-fix CONFIG FIX_COMMIT GENERATED_JSON [--output evidence.json]
