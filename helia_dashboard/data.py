@@ -161,6 +161,13 @@ def _failures(reader: Reader, arm_dirs: list[Path], manifest: dict) -> list[dict
     return found
 
 
+def killed(r) -> bool:
+    # Mirrors helia.analysis.killed without importing experiment code.
+    return (isinstance(r, dict) and r.get("outcome") in {"assert_fail", "exception"}
+            and any(isinstance(f, dict) and f.get("phase") == "call"
+                    for f in r.get("failures") or []))
+
+
 def _curves(rows) -> list[dict]:
     """Seed means per arm and round, matching learning-curves.svg."""
     series = []
@@ -193,10 +200,7 @@ def _split(reader: Reader, seeds: list[Path]) -> list[dict]:
                 continue
             scored.append(arm_dir.name)
             for r in held:
-                # Mirrors helia.analysis.killed without importing experiment code.
-                if (isinstance(r, dict) and r.get("outcome") in {"assert_fail", "exception"}
-                        and any(isinstance(f, dict) and f.get("phase") == "call"
-                                for f in r.get("failures") or [])):
+                if killed(r):
                     kills.setdefault(str(r.get("mutant_id")), []).append(arm_dir.name)
         out.append({
             "seed": seed_dir.name.removeprefix("seed-"),

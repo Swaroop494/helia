@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Helia pipeline showcase</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="showcase.css">
+</head>
+<body>
+  <p id="banner" class="banner" role="note" hidden></p>
+  <main>
+    <div class="bar">
+      <h2>Pipeline showcase</h2>
+      <span id="badge" class="badge">No run loaded</span>
+    </div>
+    <div class="controls" role="group" aria-label="Run source">
+      <label>Run <select id="runs"></select></label>
+      <button type="button" id="load">Load Run</button>
+      <label>Config <select id="configs"></select></label>
+      <button type="button" id="live-go">Go Live</button>
+      <button type="button" id="source">Source: Replay</button>
+      <button type="button" id="emergency">Emergency replay</button>
+    </div>
+    <div class="controls" role="group" aria-label="Playback">
+      <button type="button" id="replay">Replay</button>
+      <button type="button" id="step">Step ▶</button>
+      <button type="button" id="pause">Pause</button>
+      <label>Speed <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+      <label>Follow <select id="focus"></select></label>
+      <label><input type="checkbox" id="from-loop"> Start from loop</label>
+    </div>
+    <p class="fine">Pacing and motion are PRESENTATION-ONLY. Values are RECORDED from run files.</p>
+    <div id="offer" class="notice" hidden><span></span> <button type="button">Switch to Replay</button></div>
+    <p id="pilot" class="notice" hidden></p>
+
+    <div class="schematic flow"><svg id="graph" viewBox="0 0 1210 230" role="img" aria-label="Pipeline flow graph"></svg></div>
+    <p id="narration" class="narration" aria-live="polite">Pick a run and press Load Run.</p>
+    <div class="progress" aria-hidden="true"><i id="progress"></i></div>
+
+    <div class="grid">
+      <figure id="p-code">
+        <figcaption>Code under test</figcaption>
+        <p class="fine" id="where"></p>
+        <pre id="code" class="terminal"></pre>
+        <div class="bay"><p>Feedback mutants</p><ul id="feedback" class="cells"></ul></div>
+        <div class="bay heldout"><p>Held out</p><ul id="held" class="cells"></ul></div>
+        <p class="fine" id="mutant-note"></p>
+        <p class="fine">Helia records each mutant's line and operator, not its diff or the uncovered lines.</p>
+      </figure>
+      <figure id="p-policy">
+        <figcaption>Policy</figcaption>
+        <h3>Region priority</h3><div id="priorities"></div>
+        <h3>Category UCB</h3><div id="ucb"></div>
+      </figure>
+      <figure id="p-test">
+        <figcaption>Generated test</figcaption>
+        <pre id="test" class="terminal"></pre>
+      </figure>
+      <figure id="p-sandbox">
+        <figcaption>Sandbox</figcaption>
+        <ul id="limits" class="legend"></ul>
+        <ol id="life"></ol>
+      </figure>
+    </div>
+
+    <section id="p-results" hidden>
+      <h2>Results</h2>
+      <p id="cost" class="score"></p>
+      <div id="curves-out" class="charts"></div>
+      <h3>Arms</h3><div id="arms-out"></div>
+      <h3>Paired estimates</h3><div id="hyp"></div>
+      <h3>Unconfirmed bug leads</h3><ul id="leads" class="artifacts"></ul>
+    </section>
+  </main>
+  <svg id="cursor" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 1l5 14 2-6 6-2z"/></svg>
+  <script src="vendor/gsap.min.js"></script>
+  <script src="showcase.js"></script>
+</body>
+</html>
