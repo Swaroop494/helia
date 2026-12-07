@@ -602,7 +602,7 @@ The remaining work, mapped to phases and audit steps, is in its
 ## Repository layout
 
 ```text
-.github/       CI workflow, CODEOWNERS (placeholder handles), issue and PR templates
+.github/       CI workflow, CODEOWNERS, issue and PR templates
 configs/       demo, pilot, experiment, per-target and historical configs
 contracts/     versioned data models and generated JSON Schemas
 docker/        runner image definition
@@ -652,14 +652,13 @@ The GitHub issue and pull request templates are in [.github](.github).
 
 ## Governance and licence
 
-- **Licence: none yet.** The repository does not contain a LICENSE file. Without one, default copyright
-  applies and no reuse rights are granted. Choosing a licence is an owner decision.
-- **Code owners.** [`.github/CODEOWNERS`](.github/CODEOWNERS) lists tracks with placeholder handles. It must
-  be replaced with verified GitHub users before required review is enabled.
+- **Licence: [MIT](LICENSE).** Target repositories keep their own licences (see Target repositories).
+- **Code owners.** [`.github/CODEOWNERS`](.github/CODEOWNERS) names the single maintainer. Do not require
+  code-owner review until there is a second owner, because authors cannot approve their own PRs.
 - **Branch protection, a project board, milestones, hosted secrets and release tags** are not configured.
   They require repository administration and are tracked in the
   [remaining-work table](docs/implementation-status.md#remaining-work-and-phase-mapping-2026-12-06).
-- **Repository hygiene.** `graphify-out/cache/` is currently tracked in git and is scheduled for removal.
+- **Repository hygiene.** `graphify-out/cache/` is a local cache and is not tracked.
 
 ## References
 
