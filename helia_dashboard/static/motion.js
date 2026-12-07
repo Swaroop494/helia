@@ -121,6 +121,7 @@ export function pipelineTimeline(t, stages, wires, extra) {
 }
 
 export function intro(t, headline, nodes) {
+  gsap.from("#art", { opacity: 0, scale: 0.85, rotationY: -40, transformPerspective: 900, duration: t.word * 2, ease: "out" });
   const split = SplitText.create(headline, { type: "words" });
   const tl = gsap.timeline({ onComplete: () => split.revert() });
   tl.from(split.words, { yPercent: 60, opacity: 0, duration: t.word, ease: "out", stagger: t.wordStagger })

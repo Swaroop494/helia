@@ -1,0 +1,53 @@
+/* Showcase only. Tokens and base elements come from style.css. */
+main { padding-top: 1.25rem; }
+main > .controls { margin-top: 0.75rem; }
+label { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; font-weight: 700; }
+select { max-width: 20rem; }
+.flow { padding: 0.75rem; overflow-x: auto; }
+#graph { width: 100%; min-width: 46rem; display: block; }
+#graph rect { fill: var(--face); stroke: var(--rule); stroke-width: 2; }
+#graph .on rect { fill: var(--ink); stroke: var(--ink); }
+#graph text { font: 11px var(--mono); fill: var(--ink); text-anchor: middle; }
+#graph .on text { fill: var(--face); }
+#graph path { fill: none; stroke: var(--rule); stroke-width: 2; }
+#graph path.loop { stroke-dasharray: 4 5; }
+#graph path.loop.on { stroke: var(--ink); stroke-width: 3; }
+#graph circle { fill: var(--ink); filter: drop-shadow(0 0 4px var(--ink)) drop-shadow(0 0 11px var(--ink)); }
+#graph circle.trail { opacity: 0.35; }
+.narration { font: 400 1.35rem/1.3 var(--pixel); min-height: 2.6em; margin: 0.75rem 0 0.25rem; }
+.progress { height: 6px; background: var(--rule); overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--ink); transform-origin: left; transform: scaleX(0); }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; }
+.grid figure { transition: none; }
+.grid figure.active { outline: 3px solid var(--ink); }
+.grid pre { min-height: 9rem; max-height: 20rem; margin: 0.5rem 0; padding: 0.75rem; overflow: auto; font: 0.8rem/1.6 var(--mono); white-space: pre-wrap; }
+#code span { display: block; }
+#code span.target { background: var(--term-ink); color: var(--term); }
+.grid .bay { margin-top: 0.5rem; }
+.meter { display: grid; grid-template-columns: minmax(0, 9rem) 1fr 4rem; gap: 0.5rem; align-items: center; font-size: 0.8rem; }
+.meter b { height: 0.8rem; background: var(--ink); transform-origin: left; }
+.meter span { overflow-wrap: anywhere; }
+#life li.bad { color: var(--fail); font-weight: 800; }
+#limits li { border: 1px solid var(--ink); padding: 0.1rem 0.5rem; }
+#cursor { position: absolute; left: 0; top: 0; z-index: 12; pointer-events: none; opacity: 0; }
+#cursor svg { display: block; width: 28px; fill: var(--ink); stroke: var(--face); filter: drop-shadow(0 0 5px var(--ink)); }
+#cursor span { position: absolute; left: 14px; bottom: calc(100% + 4px); white-space: nowrap; padding: 0.1rem 0.5rem; background: var(--ink); color: var(--face); font: 0.75rem var(--mono); }
+#cursor i { position: absolute; left: -17px; top: -17px; width: 36px; height: 36px; border: 3px solid var(--ink); border-radius: 50%; opacity: 0; }
+.aim { outline: 2px dashed currentColor; outline-offset: 2px; }
+#code span.was { text-decoration: line-through; opacity: 0.6; }
+#break { min-height: 0; border-left: 6px solid var(--fail); }
+
+/* Agent view: the pipeline stays on top, the camera moves over the page, the log sits below. */
+html:has(body.agent), body.agent { overflow: hidden; }
+body.agent::after { content: ""; position: fixed; inset: 0; border: 4px solid var(--ink); box-shadow: inset 0 0 22px var(--ink); pointer-events: none; z-index: 11; }
+body.agent main { transform-origin: 0 0; padding-bottom: 40vh; }
+body.agent #cursor { position: fixed; }
+#rail { position: fixed; inset: 0 0 auto; height: 24vh; z-index: 9; background: var(--face); border-bottom: 3px solid var(--ink); padding: 0.5rem; }
+#rail .flow, #rail #graph { height: 100%; min-width: 0; margin: 0; box-sizing: border-box; overflow: hidden; }
+#hud { position: fixed; inset: auto 0 0; height: 20vh; z-index: 9; box-sizing: border-box; display: grid; grid-template-columns: 1.2fr 1fr auto; gap: 1rem; padding: 0.75rem 1rem; background: var(--ink); color: var(--face); overflow: hidden; }
+#hud[hidden], #rail[hidden] { display: none; }
+#hud #offer { margin: 0.5rem 0 0; color: var(--ink); }
+#say { display: block; margin-top: 0.4rem; font: 400 1.25rem/1.3 var(--pixel); }
+#log { margin: 0; padding: 0; list-style: none; font: 0.75rem/1.5 var(--mono); overflow: hidden; }
+#log li:not(:last-child) { opacity: 0.55; }
+@media (max-width: 52rem) { .grid { grid-template-columns: minmax(0, 1fr); } }

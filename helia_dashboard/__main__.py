@@ -1,7 +1,6 @@
 """python -m helia_dashboard [RUN_DIR]: build a static dashboard and serve it on this machine."""
 
 import argparse
-import functools
 import html
 import json
 import shutil
@@ -76,8 +75,9 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 def server(out: Path, port: int) -> ThreadingHTTPServer:
-    return ThreadingHTTPServer(("127.0.0.1", port),
-                               functools.partial(Handler, directory=str(out)))
+    from helia_dashboard.showcase import Showcase  # showcase imports this module
+
+    return Showcase(port, Path("runs"), Path("configs"), static=out, home="/index.html")
 
 
 def main(argv=None) -> None:
