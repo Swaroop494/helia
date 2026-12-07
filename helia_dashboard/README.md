@@ -32,4 +32,4 @@ later success, or `infra_error` results.
 
 ## Third-party files
 
-`static/vendor/` holds unmodified GSAP and Archivo builds; see `NOTICE.txt` there.
+`static/vendor/` holds unmodified GSAP and Pixelify Sans builds; see `NOTICE.txt` there.

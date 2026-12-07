@@ -2,6 +2,7 @@
 import {
   GLYPHS, drawGeometry, failureTimeline, showCracked, clearCracks, pipelineTimeline, intro,
 } from "./motion.js";
+import { creature } from "./art.js";
 
 /* global gsap, Flip, ScrollTrigger */
 const $ = (s, root = document) => root.querySelector(s);
@@ -30,6 +31,7 @@ boot().catch((error) => {
 });
 
 async function boot() {
+  hero();
   addEventListener("scroll", () => { $("#tip").hidden = true; }, { passive: true });
   [data, timing] = await Promise.all(["data.json", "timing.json"].map(async (url) => {
     const response = await fetch(url);
@@ -43,6 +45,11 @@ async function boot() {
   }
   $("#run-facts").replaceChildren(...data.run.facts.map((f) =>
     el("div", {}, el("dt", {}, f.label), el("dd", {}, show(f.value), tag(f.tag)))));
+  // Counts only: scores stay in the table, next to their intervals and warnings.
+  const count = (name) => (data.split.length ? data.split.flatMap((s) => s.mutants).filter((m) => m.split === name).length : null);
+  $("#stats").replaceChildren(...[["held out (all seeds)", count("heldout")], ["feedback (all seeds)", count("feedback")],
+    ["seeds", data.split.length || null]].map(([label, value]) =>
+    el("div", {}, el("dt", {}, label, tag(value === null ? "MISSING" : "RECORDED")), el("dd", {}, show(value)))));
   $("#loading").remove();
   for (const section of document.querySelectorAll("main section")) section.hidden = false;
   stagesView();
@@ -55,14 +62,40 @@ async function boot() {
   motion();
 }
 
+/* ---------- hero ---------- */
+
+function hero() {
+  const pet = creature($("#art"), still);
+  $("#freeze").addEventListener("click", (event) => { event.target.textContent = pet.toggle() ? "Play creature" : "Pause creature"; });
+  if (still.matches) return;
+  const bubble = $("#say-bubble"), line = bubble.textContent;
+  let n = 0;
+  bubble.textContent = "";
+  const typing = setInterval(() => {
+    bubble.textContent = line.slice(0, ++n);
+    if (n >= line.length) clearInterval(typing);
+  }, 45);
+  // cards lean towards the pointer
+  if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+  addEventListener("pointermove", (event) => {
+    const card = event.target.closest?.("figure, .bay, .terminal");
+    for (const old of document.querySelectorAll(".tilting")) if (old !== card) { old.classList.remove("tilting"); old.style.transform = ""; }
+    if (!card || card.id === "terminal") return;
+    const box = card.getBoundingClientRect();
+    const x = (event.clientX - box.left) / box.width - 0.5, y = (event.clientY - box.top) / box.height - 0.5;
+    card.classList.add("tilting");
+    card.style.transform = `perspective(900px) rotateX(${-y * 6}deg) rotateY(${x * 6}deg)`;
+  }, { passive: true });
+}
+
 /* ---------- pipeline ---------- */
 
 function stagesView() {
   $("#stages").replaceChildren(...data.stages.map((stage, i) => {
     const art = el("svg:svg", { viewBox: "0 0 64 64", "aria-hidden": "true" },
-      el("svg:circle", { class: "glow", cx: 32, cy: 32, r: 32 }),
-      el("svg:circle", { class: "disc", cx: 32, cy: 32, r: 27 }),
-      el("svg:circle", { class: "ring", cx: 32, cy: 32, r: 27, transform: "rotate(-90 32 32)" }),
+      el("svg:rect", { class: "glow", x: 0, y: 0, width: 64, height: 64 }),
+      el("svg:rect", { class: "disc", x: 5, y: 5, width: 54, height: 54 }),
+      el("svg:rect", { class: "ring", x: 5, y: 5, width: 54, height: 54 }),
       el("svg:g", { transform: "translate(20 20)" }, el("svg:path", { class: "glyph", d: GLYPHS[stage.state] })));
     const button = el("button", { type: "button", "aria-expanded": "false", "aria-controls": "detail" },
       el("span", { class: "node", "data-flip-id": `node-${stage.id}` }, art),
@@ -283,6 +316,7 @@ function motion() {
   $("#scrub").addEventListener("input", (event) => { master.pause().progress(event.target.value / 1000); paintStates(false); });
   addEventListener("beforeprint", () => {
     master?.pause().progress(1);
+    gsap.set("main section", { clearProps: "opacity,transform" });
     document.querySelectorAll("[data-count]").forEach((n) => { gsap.killTweensOf(n); n.textContent = n.dataset.count; });
     gsap.set("figure .series", { drawSVG: "100%" });
     gsap.set("figure .mark", { opacity: 1 });
@@ -423,19 +457,19 @@ function scoresView() {
   $("#score-body").replaceChildren(el("p", { class: "narrow-note fine" }, "Seeds, valid-test rate and cost per kill are hidden on narrow screens; see arm-summary.json below."), el("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": "Scores by arm" },
     el("table", {},
       el("caption", {}, "RECORDED from arm-summary.json. N/A marks an undefined or missing value; it is not zero."),
-      el("thead", {}, el("tr", {}, ...["Arm", "Score", "0 to 100%, interval in yellow", "95% interval", "Seeds", "Valid tests", "$ per kill"]
+      el("thead", {}, el("tr", {}, ...["Arm", "Score", "0 to 100%, with interval", "95% interval", "Seeds", "Valid tests", "$ per kill"]
         .map((h, i) => el("th", { scope: "col", class: i === 2 ? "col-gauge" : i > 3 ? "col-extra" : null }, h)))),
       el("tbody", {}, ...rows))));
 }
 
 const SERIES = {
-  guided: { color: "#14201e", mark: "M-5 0a5 5 0 1 0 10 0a5 5 0 1 0-10 0Z" },
+  guided: { color: "#0a0a0a", mark: "M-5 0a5 5 0 1 0 10 0a5 5 0 1 0-10 0Z" },
   "one-shot": { color: "#0b6e99", mark: "M-4.5-4.5h9v9h-9Z" },
   random: { color: "#8a4b00", mark: "M0-6L6 5H-6Z" },
   repo: { color: "#7a3b8f", mark: "M0-6L6 0L0 6L-6 0Z" },
   coverup: { color: "#1b7a3d", mark: "M-6-2H-2V-6H2V-2H6V2H2V6H-2V2H-6Z" },
 };
-const style = (arm) => SERIES[arm] ?? { color: "#42514e", mark: SERIES.guided.mark };
+const style = (arm) => SERIES[arm] ?? { color: "#4a4a4a", mark: SERIES.guided.mark };
 
 function chartsView() {
   if (!data.curves.length) {
@@ -513,6 +547,10 @@ function countUp(node, format, animate = true) {
 }
 
 function revealOnScroll() {
+  gsap.utils.toArray("main section:not(#pipeline)").forEach((section) => gsap.from(section, {
+    opacity: 0, y: 80, rotationX: -14, transformPerspective: 900, transformOrigin: "50% 0%", duration: 0.7, ease: "out",
+    clearProps: "opacity,transform", scrollTrigger: { trigger: section, start: "top 90%", once: true },
+  }));
   document.querySelectorAll("figure").forEach((figure) => {
     const draw = gsap.timeline({ paused: true })
       .fromTo(figure.querySelectorAll(".series"), { drawSVG: "0%" }, { drawSVG: "100%", ease: "none" })
