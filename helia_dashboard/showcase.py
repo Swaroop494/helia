@@ -79,6 +79,8 @@ def ordered(events: list[dict]) -> list[dict]:
 
 class Showcase(ThreadingHTTPServer):
     daemon_threads = True
+    # Windows lets a second server share a busy port, so an old one keeps answering. Refuse.
+    allow_reuse_address = sys.platform != "win32"
 
     def __init__(self, port: int, runs: Path, configs: Path, static: Path = STATIC,
                  home: str = "/showcase.html"):
