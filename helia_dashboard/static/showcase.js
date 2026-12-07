@@ -83,7 +83,7 @@ function frame(panel, target) {
   const middle = p.h * scale <= free ? p.y + p.h / 2 : t.y + Math.min(t.h, free / scale) / 2;
   const y = innerHeight * 0.52 - top - middle * scale;
   gsap.to(main, { x, y, scale, duration: still ? 0 : 0.6, ease: "power3.inOut", overwrite: true });
-  return [left + x + (t.x + Math.min(70, t.w / 2)) * scale, top + y + (t.y + Math.min(t.h / 2, 60)) * scale];
+  return [left + x + (t.x + Math.min(70, t.w / 2)) * scale, top + y + t.y * scale];
 }
 
 /** Ghost cursor glides to the target, labels what it is reading, and clicks it. */
@@ -102,7 +102,7 @@ function camera(panel, target) {
     node.scrollIntoView({ block: "nearest" });
     const box = node.getBoundingClientRect();
     x = box.left + scrollX + Math.min(60, box.width / 2);
-    y = box.top + scrollY + box.height / 2;
+    y = box.top + scrollY;
     if (!still) gsap.fromTo(`#${panel}`, { scale: 1.025 }, { scale: 1, duration: 0.5 });
   }
   $("#cursor span").textContent = acting;
@@ -487,6 +487,7 @@ async function agentView() {
   $("#log").replaceChildren();
   document.body.classList.add("agent");
   $("#hud").hidden = false;
+  $("#hud > div").append($("#offer"));
   narrate("The agent is taking control of the window.");
   await press("#runs", `select run ${id}`);
   if (gone()) return;
@@ -519,6 +520,7 @@ function leaveAgent() {
   tour.forEach(clearTimeout);
   document.body.classList.remove("agent");
   $("#hud").hidden = true;
+  $("#pilot").before($("#offer"));
   $("#rail").hidden = true;
   if (flowHome) flowHome.parentNode.insertBefore($("#rail .flow"), flowHome);
   flowHome = null;

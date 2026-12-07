@@ -51,6 +51,9 @@ It is not part of the wheel.
 - **MISSING**: the file or value is absent or unreadable. Nothing is substituted.
 - **PRESENTATION-ONLY**: animation timing, or the illustrative failure example.
 
+In the showcase, the mutated line is the one exception: it is rebuilt from the recorded mutant with
+Cosmic Ray, not read from a saved file.
+
 A killed mutant is a test failing on purpose and never triggers the failure scene. The scene
 plays from the run only for `original-failures.json`, an `error.json` not superseded by a
 later success, or `infra_error` results.
