@@ -305,6 +305,26 @@ const SCENES = {
     return `Seal opened for "${e.arm}": ${e.data.killed.length} of ${e.data.total} held-out mutants killed.`;
   }],
   arm_done: [800, (e) => `Arm "${e.arm}" finished.`],
+  now: [900, (e) => {
+    const d = e.data;
+    if (e.stage === "select") {
+      for (const id of ["#test", "#life"]) $(id).replaceChildren();
+      camera("p-code", showRegion(d.region));
+    } else if (e.stage === "generate") {
+      if (d.code) type($("#test"), d.code);
+      camera("p-test");
+    } else if (e.stage === "validate") {
+      // One row per sandbox run: "started" is replaced by its result.
+      const name = d.sandbox.split(/[:…]/)[0];
+      const row = [...$("#life").children].find((li) => li.textContent.startsWith(name));
+      if (row) row.textContent = d.sandbox;
+      else $("#life").append(el("li", {}, d.sandbox));
+      camera("p-sandbox", row);
+    } else {
+      camera("p-code", $(e.stage === "heldout" ? "#held" : "#feedback"));
+    }
+    return `Round ${e.round} · ${d.text}`;
+  }],
   failed: [1900, (e) => `Run stopped: ${e.data.type}: ${e.data.message}`],
   report: [9000, (e) => { results(e.data); return "Report written: compare the arms below."; }],
 };
@@ -314,7 +334,10 @@ let events = [], cursor = 0, playing = false, timer = 0, stream = null, lastEven
 const narrate = (t) => { $("#narration").textContent = t; $("#say").textContent = t; };
 let tour = []; // pending agent-view moves
 
+const traced = new Set(); // rounds already shown step by step as they happened
+const roundKey = (e) => `${e.seed}/${e.arm}/${e.round}`;
 function wanted(e) {
+  if (["select", "generate", "validate"].includes(e.kind) && traced.has(roundKey(e))) return false;
   const [seed, arm] = $("#focus").value.split("|");
   if (!arm || arm === "all") return true;
   return (e.seed === null || String(e.seed) === seed) && (e.arm === null || e.arm === arm);
@@ -398,6 +421,7 @@ function use(list) {
   closeStream();
   $("#offer").hidden = true;
   events = list;
+  traced.clear();
   focusOptions();
   rewind();
 }
@@ -439,6 +463,7 @@ function follow(id) {
     lastEvent = performance.now();
     $("#offer").hidden = true;
     received.push(JSON.parse(message.data));
+    if (received.at(-1).kind === "now" && received.at(-1).round) traced.add(roundKey(received.at(-1)));
     if (received.at(-1).kind === "run") focusOptions();
   });
   source.addEventListener("exit", (message) => {
@@ -456,6 +481,7 @@ function follow(id) {
 async function goLive() {
   try {
     const { run: id } = await fetchJson("api/start", { method: "POST", headers: { "X-Helia": "1", "Content-Type": "application/json" }, body: JSON.stringify({ config: $("#configs").value }) });
+    enterAgent();
     follow(id);
   } catch (error) { offer(`Could not start a live run: ${error.message}.`); }
 }
@@ -477,9 +503,8 @@ async function press(selector, label) {
 }
 
 let flowHome = null, session = 0;
-async function agentView() {
-  const mine = ++session, gone = () => !agent || mine !== session;
-  const id = $("#runs").value, active = $("#runs").selectedOptions[0]?.textContent.includes("RUNNING NOW");
+function enterAgent() {
+  leaveAgent();
   closeStream();
   rewind();
   scrollTo(0, 0);
@@ -488,7 +513,17 @@ async function agentView() {
   document.body.classList.add("agent");
   $("#hud").hidden = false;
   $("#hud > div").append($("#offer"));
+  // The pipeline graph stays on screen while the camera moves over the page below it.
+  flowHome = $(".flow").nextSibling;
+  $("#rail").append($(".flow"));
+  $("#rail").hidden = false;
   narrate("The agent is taking control of the window.");
+}
+
+async function agentView() {
+  const mine = ++session, gone = () => !agent || mine !== session;
+  const id = $("#runs").value, active = $("#runs").selectedOptions[0]?.textContent.includes("RUNNING NOW");
+  enterAgent();
   await press("#runs", `select run ${id}`);
   if (gone()) return;
   await press(active ? "#watch" : "#load", active ? "Watch" : "Load Run");
@@ -504,10 +539,6 @@ async function agentView() {
     }
     if (gone()) return;
   }
-  // The pipeline graph stays on screen while the camera moves over the page below it.
-  flowHome = $(".flow").nextSibling;
-  $("#rail").append($(".flow"));
-  $("#rail").hidden = false;
   if (active) { follow(id); } else { use(list); }
   $("#focus").value = "|all"; // the entire run, every seed and arm
   if (!active) start();
@@ -553,7 +584,7 @@ async function boot() {
   $("#runs").replaceChildren(...runs.map((r) => el("option", { value: r.id }, `${r.id} · ${r.backend} · ${r.active ? "RUNNING NOW" : r.status}`)));
   $("#configs").replaceChildren(...configs.map((c) => el("option", { value: c }, c)));
   if (configs.includes("demo.yaml")) $("#configs").value = "demo.yaml";
-  const best = runs.find((r) => r.status === "complete");
+  const best = runs.find((r) => r.status === "complete" && r.backend !== "fake") ?? runs.find((r) => r.status === "complete");
   const active = runs.find((r) => r.active);
   if (best) {
     $("#runs").value = best.id;
@@ -563,5 +594,6 @@ async function boot() {
     $("#runs").value = active.id;
     narrate(`${active.id} is running now. Press Agent view to follow it.`);
   }
+  if (new URLSearchParams(location.search).has("agent")) agentView(); // from the dashboard link
 }
 boot().catch((error) => narrate(`Server unavailable (${error.message}). Press Emergency replay.`));

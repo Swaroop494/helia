@@ -16,6 +16,17 @@ directly from disk does not work, because browsers block module scripts on `file
 
 ## Pipeline showcase
 
+`python -m helia_dashboard` (port 8765) links to it as **▶ Agent view**. To see each step as it
+happens, start the run through the tracing wrapper, which takes the same arguments as `helia`:
+
+```sh
+uv run python -m helia_dashboard.trace run <config> --live
+```
+
+**Go Live** does this itself and opens straight into Agent view. A plain `helia run` can only be
+followed round by round. The data is real; the cursor, zoom and
+typing are drawn by the page, which controls nothing.
+
 A second page that animates a run, from saved files or while it is running.
 
 ```sh

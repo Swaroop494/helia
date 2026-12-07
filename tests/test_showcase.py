@@ -1,11 +1,16 @@
 import json
 import os
+import subprocess
+import sys
 import threading
 import urllib.error
 import urllib.request
+from pathlib import Path
+
+import yaml
 
 from helia.io import tree_hash
-from helia_dashboard.showcase import Showcase, running
+from helia_dashboard.showcase import Showcase, ordered, running, steps
 from helia_dashboard.timeline import timeline
 
 
@@ -82,3 +87,21 @@ def test_real_diff_failure_and_external_run(tmp_path):
     assert not running(run)  # no lock: nobody owns it
     _write(run / ".lock", {"pid": os.getpid()})
     assert running(run)
+
+
+def test_trace_reports_steps_of_a_real_fake_run(tmp_path):
+    toy = Path(__file__).parents[1]
+    config = yaml.safe_load((toy / "configs/demo.yaml").read_text(encoding="utf-8"))
+    for key in ("repo", "runs", "cache"):
+        config[key] = str((toy / "configs" / config[key]).resolve())
+    config.update(runs=str(tmp_path), cache=str(tmp_path / "cache"), seeds=[0], arms=["guided"])
+    path = tmp_path / "c.yaml"
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    subprocess.run([sys.executable, "-m", "helia_dashboard.trace", "run", str(path),
+                    "--run-id", "t"], check=True, capture_output=True, timeout=90)
+    found = steps(tmp_path / "t")
+    assert [s["stage"] for s in found if s["round"] == 1][:3] == ["select", "generate", "generate"]
+    merged = ordered(timeline(tmp_path / "t") + found)
+    kinds = [(e["kind"], e["round"]) for e in merged]
+    assert kinds.index(("now", 1)) < kinds.index(("score", 1)) < kinds.index(("now", 2))
+    assert kinds[-1][0] == "report"

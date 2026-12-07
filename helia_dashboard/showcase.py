@@ -38,14 +38,55 @@ def running(directory: Path) -> bool:
         return False
 
 
+def steps(directory: Path) -> list[dict]:
+    """The step signals written by helia_dashboard.trace, if the run was started with it."""
+    out = []
+    try:
+        lines = (directory / "showcase-steps.jsonl").read_text(encoding="utf-8").split("\n")[:-1]
+    except UNREADABLE:
+        return []
+    for i, line in enumerate(lines):
+        try:
+            step = json.loads(line)
+            out.append({"id": f"now/{i}", "kind": "now", "stage": step["stage"],
+                        "seed": step["seed"], "arm": step["arm"], "round": step["round"],
+                        "data": step, "source": "showcase-steps.jsonl", "tag": "RECORDED"})
+        except UNREADABLE:
+            continue
+    return out
+
+
+def ordered(events: list[dict]) -> list[dict]:
+    """Pipeline order, with a round's live steps ahead of its saved results."""
+    info: dict = next((e["data"] for e in events if e["kind"] == "run"), {})
+    seeds, arms = info.get("seeds") or [], [str(a) for a in info.get("arms") or []]
+
+    def key(e):
+        if e["kind"] in {"run", "index"}:
+            return (0, 0, 0, 0, 0)
+        if e["kind"] in {"failed", "report"}:
+            return (2, 0, 0, 0, 0)
+        seed = seeds.index(e["seed"]) if e["seed"] in seeds else 0
+        arm = arms.index(e["arm"]) if e["arm"] in arms else -1
+        late = {"arm_started": -1, "heldout": 10**6, "arm_done": 10**6 + 1}.get(e["kind"])
+        if e["kind"] == "now" and e["stage"] == "heldout":
+            return (1, seed, arm, 10**6, -1)
+        step = late if late is not None else e["round"] or 0
+        return (1, seed, arm, step, 0 if e["kind"] == "now" else 1)
+
+    return sorted(events, key=key)
+
+
 class Showcase(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, port: int, runs: Path, configs: Path):
+    def __init__(self, port: int, runs: Path, configs: Path, static: Path = STATIC,
+                 home: str = "/showcase.html"):
+        self.home = home
         self.runs, self.configs = Path(runs).resolve(), Path(configs).resolve()
         self.live: dict[str, tuple[Path, subprocess.Popen]] = {}
         super().__init__(("127.0.0.1", port),
-                         functools.partial(ShowcaseHandler, directory=str(STATIC)))
+                         functools.partial(ShowcaseHandler, directory=str(static)))
 
     def server_close(self):
         for _, process in self.live.values():
@@ -79,8 +120,7 @@ class Showcase(ThreadingHTTPServer):
         directory = (config.parent / str(settings.get("runs", "runs"))).resolve() / run_id
         env = {k: v for k, v in os.environ.items() if not k.endswith("_API_KEY")}
         process = subprocess.Popen(
-            [sys.executable, "-c", "from helia.cli import main; main()",
-             "run", str(config), "--run-id", run_id],
+            [sys.executable, "-m", "helia_dashboard.trace", "run", str(config), "--run-id", run_id],
             env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.live[run_id] = (directory, process)
         return {"run": run_id, "pid": process.pid}
@@ -108,7 +148,7 @@ class ShowcaseHandler(Handler):
         url = urlsplit(self.path)
         run_id = parse_qs(url.query).get("run", [""])[0]
         if url.path == "/":
-            self.path = "/showcase.html"
+            self.path = self.server.home
         elif url.path == "/api/runs":
             return self._json({
                 "runs": self.server.run_list(),
@@ -145,6 +185,8 @@ class ShowcaseHandler(Handler):
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
         sent: set[str] = set()
+        if not process and running(directory):  # joining late: skip the old step signals
+            sent.update(e["id"] for e in steps(directory)[:-1])
         try:
             while True:
                 # Checked before reading, so the last files are never lost.
@@ -153,7 +195,7 @@ class ShowcaseHandler(Handler):
                     events = timeline(directory) if directory.is_dir() else []
                 except UNREADABLE:
                     events = []  # a file caught mid-write; the next poll gets it
-                for event in events:
+                for event in ordered(events + steps(directory)):
                     if event["id"] not in sent:
                         sent.add(event["id"])
                         self._send("step", event)
