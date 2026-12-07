@@ -8,6 +8,7 @@ import csv
 import json
 import statistics
 from pathlib import Path
+from typing import Any
 
 RECORDED, MISSING, PRESENTATION = "RECORDED", "MISSING", "PRESENTATION-ONLY"
 SYNTHETIC_BANNER = "SYNTHETIC — NOT RESEARCH EVIDENCE"
@@ -214,13 +215,15 @@ def build(run_dir: Path) -> dict:
     if not run_dir.is_dir():
         raise ValueError(f"Not a run directory: {run_dir}")
     reader = Reader(run_dir)
-    loaded = {name: reader.read(name, kind) for name, kind in ARTIFACTS.items()}
+    loaded: dict[str, Any] = {name: reader.read(name, kind) for name, kind in ARTIFACTS.items()}
     for name in ["manifest.json", "arm-summary.json", "hypotheses.json"]:
         if loaded[name] is not None and not isinstance(loaded[name], dict):
             reader.problem(name, "malformed", "expected a JSON dict")
             loaded[name] = None
     manifest = loaded["manifest.json"] or {}
-    config = manifest.get("config") if isinstance(manifest.get("config"), dict) else {}
+    config: dict[str, Any] = manifest.get("config") or {}
+    if not isinstance(config, dict):
+        config = {}
     index = reader.expect("index.json", dict)
     seeds = sorted((p for p in run_dir.glob("seed-*") if p.is_dir()),
                    key=lambda p: (len(p.name), p.name))
