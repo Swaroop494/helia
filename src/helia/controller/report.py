@@ -125,7 +125,7 @@ def plot(run_dir: Path) -> Path:
     fig, axes = plt.subplots(1, 2, figsize=(11, 4), constrained_layout=True)
     for arm in sorted({r["arm"] for r in rows}):
         rounds = sorted({int(r["round"]) for r in rows if r["arm"] == arm})
-        for ax, key in zip(axes, ["feedback_killed", "coverage"]):
+        for ax, key in zip(axes, ["feedback_killed", "coverage"], strict=True):
             means = [
                 statistics.mean(
                     float(r[key]) for r in rows if r["arm"] == arm and int(r["round"]) == n

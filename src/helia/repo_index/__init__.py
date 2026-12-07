@@ -62,7 +62,7 @@ def build_index(
             continue
         files.append(name)
 
-        def visit(nodes, prefix=""):
+        def visit(nodes, prefix="", name=name, source=source):
             for node in nodes:
                 if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
                     qualified = prefix + node.name

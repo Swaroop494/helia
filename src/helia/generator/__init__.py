@@ -87,8 +87,11 @@ def validate_response(
     functions = (ast.FunctionDef, ast.AsyncFunctionDef)
     tests = [n for n in tree.body if isinstance(n, functions) and n.name.startswith("test_")]
     for node in tree.body:
-        if isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
-            if not any(isinstance(n, functions) and n.name == "__init__" for n in node.body):
+        if (
+            isinstance(node, ast.ClassDef)
+            and node.name.startswith("Test")
+            and not any(isinstance(n, functions) and n.name == "__init__" for n in node.body)
+        ):
                 tests.extend(n for n in node.body
                              if isinstance(n, functions) and n.name.startswith("test_"))
     if not tests or not any(

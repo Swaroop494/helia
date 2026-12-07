@@ -77,9 +77,8 @@ class Config(BaseModel):
             raise ValueError("At least one arm and seed are required")
         if self.backend == "docker" and any(
             a in self.arms for a in ["guided", "one-shot", "random"]
-        ):
-            if not self.model or self.input_per_million <= 0 or self.output_per_million <= 0:
-                raise ValueError("Configure an explicit model and current token prices")
+        ) and (not self.model or self.input_per_million <= 0 or self.output_per_million <= 0):
+            raise ValueError("Configure an explicit model and current token prices")
         if "coverup" in self.arms and self.backend != "fake" and not self.coverup_bundle:
             raise ValueError("CoverUp arm requires a provenance and cost-accounted coverup_bundle")
         return self

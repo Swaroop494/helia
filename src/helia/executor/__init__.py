@@ -1,5 +1,6 @@
 """M3: bounded Docker worker pool; fresh filesystem and process tree for each job."""
 
+import contextlib
 import json
 import shutil
 import subprocess
@@ -106,10 +107,8 @@ class DockerExecutor:
                     raise RuntimeError("Oversized worker result")
                 return json.loads(path.read_text())
             finally:
-                try:
+                with contextlib.suppress(OSError, subprocess.TimeoutExpired):
                     subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=15)
-                except (OSError, subprocess.TimeoutExpired):
-                    pass
 
     def discover(self, root, index):
         records = self._job(
@@ -185,7 +184,7 @@ class DockerExecutor:
                 )
             )
         valid_subsets = {
-            nodes: result.outcome == "pass" for nodes, result in zip(sorted(subsets), checked)
+            nodes: result.outcome == "pass" for nodes, result in zip(sorted(subsets), checked, strict=True)
         }
 
         def execute(mutant):
