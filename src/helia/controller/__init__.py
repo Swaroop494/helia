@@ -16,7 +16,7 @@ from helia.executor import DockerExecutor
 from helia.fakes import FakeExecutor, FakeLLM
 from helia.generator import build_prompt, validate_response
 from helia.io import digest, tree_hash, write_json
-from helia.llm import AnthropicProvider, BudgetExceeded, CachedLLM
+from helia.llm import AnthropicProvider, BudgetExceeded, CachedLLM, OpenAICompatProvider
 from helia.locking import acquire_lock
 from helia.mutants import sample
 from helia.policy import Policy
@@ -158,8 +158,9 @@ def _make_llm(config: Config, directory: Path, live: bool) -> CachedLLM:
     # Keep a persistent spend ledger across restarts. Replaying completed requests
     # uses a fresh logical ledger but the cached provider is free of new API charges.
     ledger = directory / "llm-ledger.json"
+    provider = AnthropicProvider if config.model.startswith("claude") else OpenAICompatProvider
     llm = CachedLLM(
-        FakeLLM() if config.backend == "fake" else AnthropicProvider(live=live),
+        FakeLLM() if config.backend == "fake" else provider(live=live),
         config.cache,
         ledger,
         config.model or "fake",
