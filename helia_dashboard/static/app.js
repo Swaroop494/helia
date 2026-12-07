@@ -110,7 +110,7 @@ function openDetail(i, animate, focus = false) {
     el("p", {}, stage.blurb),
     el("dl", { class: "facts" }, ...stage.facts.map((f) => el("div", {},
       el("dt", {}, f.label, tag(f.tag)),
-      el("dd", { class: typeof f.value === "number" ? null : "text" }, show(f.value)),
+      el("dd", typeof f.value === "number" ? { "data-count": show(f.value), "data-value": f.value } : { class: "text" }, show(f.value)),
       el("small", {}, [f.note, `from ${f.source}`].filter(Boolean).join(" · "))))),
     ...stageProblems(stage));
   gsap.killTweensOf(detail);
@@ -121,6 +121,7 @@ function openDetail(i, animate, focus = false) {
   if (move) {
     Flip.from(state, { duration: timing.ui.panel, ease: "inOut", scale: true });
     gsap.from(detail, { opacity: 0, y: -8, duration: timing.ui.panel, ease: "out" });
+    detail.querySelectorAll("dd[data-value]").forEach((node) => countUp(node, (v) => String(Math.round(v)), Number.isInteger(Number(node.dataset.value))));
   }
   if (focus) {
     $("#detail-title").focus({ preventScroll: true });
@@ -247,7 +248,7 @@ function motion() {
     const opening = intro(timing.intro, $("#headline"), document.querySelectorAll(".stage"));
     const visible = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) { visible.disconnect(); master.play(); }
-    }, { threshold: 0.6 });
+    }, { rootMargin: "0px 0px -40% 0px" });
     opening.eventCallback("onComplete", () => { buildTimeline(0); visible.observe($("#schematic")); });
     // Any input skips the intro.
     const skip = () => { if (opening.progress() < 1) opening.progress(1); };
@@ -379,7 +380,7 @@ function splitView() {
         const summary = `${label}: ${mutants.length}${scored ? `, ${killed} killed by ${pick.value}` : ""}`;
         return el("div", { class: `bay ${name}` }, el("p", {}, summary),
           el("ul", { class: "cells", "aria-hidden": "true" }, ...mutants.map((m) => el("li", {
-            class: !scored ? (name === "heldout" ? "unscored" : null) : m.killed_by.includes(pick.value) ? "killed" : null,
+            class: !scored ? "unscored" : m.killed_by.includes(pick.value) ? "killed" : null,
             title: `${m.id} · ${m.file}:${m.line} · ${m.operator}`,
           }))));
       };
@@ -500,6 +501,17 @@ function chart(series) {
   return el("figure", {}, el("figcaption", {}, series.label), svg, el("p", { class: "fine" }, note));
 }
 
+/** Ends on the recorded string exactly; non-integers are shown as is. */
+function countUp(node, format, animate = true) {
+  if (!animate) return;
+  const counter = { v: 0 };
+  gsap.to(counter, {
+    v: Number(node.dataset.value), duration: timing.ui.count, ease: "out",
+    onUpdate: () => { node.textContent = format(counter.v); },
+    onComplete: () => { node.textContent = node.dataset.count; },
+  });
+}
+
 function revealOnScroll() {
   document.querySelectorAll("figure").forEach((figure) => {
     const draw = gsap.timeline({ paused: true })
@@ -514,14 +526,7 @@ function revealOnScroll() {
     if (entries.some((e) => e.isIntersecting)) { observer.disconnect(); run(); }
   }, { threshold: 0.2 }).observe(target);
   once($("#scores"), () => {
-    document.querySelectorAll(".score[data-value]").forEach((node) => {
-      const counter = { v: 0 };
-      gsap.to(counter, {
-        v: Number(node.dataset.value), duration: timing.ui.count, ease: "out",
-        onUpdate: () => { node.textContent = percent(counter.v); },
-        onComplete: () => { node.textContent = node.dataset.count; },
-      });
-    });
+    document.querySelectorAll(".score[data-value]").forEach((node) => countUp(node, percent));
   });
   once($("#artifact-list"), () => gsap.from("#artifact-list li", { opacity: 0, y: 10, duration: timing.ui.panel, ease: "out", stagger: timing.ui.cardStagger }));
 }

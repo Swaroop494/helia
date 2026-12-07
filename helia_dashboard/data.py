@@ -194,7 +194,9 @@ def _split(reader: Reader, seeds: list[Path]) -> list[dict]:
             scored.append(arm_dir.name)
             for r in held:
                 # Mirrors helia.analysis.killed without importing experiment code.
-                if isinstance(r, dict) and r.get("outcome") in {"assert_fail", "exception"}:
+                if (isinstance(r, dict) and r.get("outcome") in {"assert_fail", "exception"}
+                        and any(isinstance(f, dict) and f.get("phase") == "call"
+                                for f in r.get("failures") or [])):
                     kills.setdefault(str(r.get("mutant_id")), []).append(arm_dir.name)
         out.append({
             "seed": seed_dir.name.removeprefix("seed-"),

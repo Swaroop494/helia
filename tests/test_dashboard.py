@@ -41,8 +41,8 @@ def make_run(root: Path, *, synthetic=True) -> Path:
     put(arm / "complete.json", {"final": final, "synthetic": synthetic})
     # A killed mutant carries a test failure; it must never count as a dashboard failure.
     put(arm / "heldout-results.json", [
-        {"mutant_id": "b", "outcome": "assert_fail", "failures": [{"nodeid": "t::x"}]},
-        {"mutant_id": "c", "outcome": "pass"},
+        {"mutant_id": "b", "outcome": "assert_fail", "failures": [{"nodeid": "t::x", "phase": "call"}]},
+        {"mutant_id": "c", "outcome": "exception", "failures": [{"phase": "setup"}]},
     ])
     put(run / "report.html", "<!doctype html><body><h1>r</h1></body>")
     put(run / "report.md", "# r")
@@ -71,6 +71,7 @@ def test_measured_run_has_recorded_values_and_no_banner(tmp_path):
         "source": "seed-*/mutants.json", "note": "sealed until generation ends"}
     assert facts(data, "execute")["Executor"]["value"] == "Docker sandbox"
     assert data["split"][0]["mutants"][1]["killed_by"] == ["guided"]
+    assert data["split"][0]["mutants"][2]["killed_by"] == []  # setup errors are not kills
     assert not data["problems"] and not data["failures"]
     assert all(s["state"] == "done" for s in data["stages"])
     # empty CSV cells are skipped, never read as zero
