@@ -450,6 +450,10 @@ campaign runs cannot.
 uv run helia experiment configs/experiment.yaml configs/experiment-toolz.yaml configs/experiment-tabulate.yaml --live
 ```
 
+**Use `helia experiment` for campaign configs, never `helia run`.** A plain `run` shares one $5
+`run_budget_usd` across all 50 arm-seed runs, so later arms hit the cap and are still marked
+complete with little or no generation.
+
 What happens:
 
 - The matrix expands every config into repository, arm and seed tuples. Each tuple gets its own run
