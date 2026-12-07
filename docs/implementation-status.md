@@ -1,5 +1,12 @@
 # Implementation and verification ledger
 
+## Phase 5 hardening (2026-12-07)
+
+MIT licence and code owner added; graph cache untracked; ruff now runs B, UP, SIM, C4 and RUF;
+CI requires 75% coverage; `_run_arm` split; the implementation hash works from an installed wheel;
+campaign configs set `replay_only: false`. Local checks: 77 passed, 1 skipped, 80% coverage, wheel
+demo run passed. Docker was not running locally. Earlier runs cannot resume (hash changed).
+
 ## Phase 4 experiments (2026-12-06)
 
 See [the campaign runbook](campaign.md). Done: `helia aggregate` (cross-repository pooling,
@@ -151,24 +158,21 @@ Checked against the repository on 2026-12-06. Items marked done are not open wor
 | Observations tied to target region (audit section 10) | follow-up | Done | [Phase 3](phase3-generators.md) |
 | tabulate optional dependencies | 7 | Done (decision in [decisions](decisions.md)) | Phase 2 |
 | Docker image build, Docker integration test, target qualification | 6, 8 | Done on Windows Docker Desktop (2026-12-05); CI last confirmed on Phase 1 HEAD, not re-checked on current HEAD | Phase 2 |
-| Campaign configs set `replay_only: true`, so `--live` makes no paid calls | 12 | Open, pre-freeze | Decision: set `false` in the three experiment configs, commit, then tag. Spend-enabling, so owner approval is needed. `estimate` shows a $0 cap until then. |
+| Campaign configs allow live calls | 12 | Done (2026-12-07) | Key, `--live` and a tag still required |
 | Live pilot, toolz, one seed | 9 | Open | Needs `ANTHROPIC_API_KEY` and spend approval (about $15 cap, 30 calls) |
 | CoverUp bundles | 10 | Open | Manual, operator-capped run; no spend-cap hook upstream (A1) |
 | Freeze tag (`v1.0-freeze`) | 11 | Open | After the pilot; any later commit, including docs, needs a new tag |
 | Campaign 3 targets x 5 arms x 10 seeds | 12 | Open | About $126 worst case per target (about $378 total) |
 | Bug-lead confirmation and more historical fixes | 14 | Open | Manual research on target histories |
-| LICENSE | 15 | Open | No LICENSE file exists in the repository |
-| CODEOWNERS handles, branch protection | 15 | Open | Placeholder handles in `.github/CODEOWNERS`; repository administration |
+| LICENSE and CODEOWNERS | 15 | Done (MIT) | |
+| Branch protection | 15 | Open | Repository administration |
 | Projects board, milestones, hosted LLM secret, release tags | not in audit table | Open | External administration and identity |
-| Remove `graphify-out/cache/` from git | 16 | Open | 1.2 MB of cache files are tracked |
-| Split `_run_arm`, type hints, wider ruff rules, coverage in CI | 17 | Open | CI runs no coverage gate; ruff selects E4, E7, E9, F, I |
-| `implementation_hash` assumes a source checkout with `uv.lock` | 18 | Open | `controller/__init__.py` reads `uv.lock` from the tool root |
+| Remove `graphify-out/cache/` from git | 16 | Done | |
+| Split `_run_arm`, type hints, wider ruff rules, coverage in CI | 17 | Done | |
+| `implementation_hash` outside a source checkout | 18 | Done | |
 
-Phase 5 (hardening) in the audit is steps 15–18. Phase 5 is therefore only part of the
-remaining work: the rest is blocked pilot and campaign work (Phases 3–4) and external
-administration. Steps 17 and 18 change `src/` and therefore `implementation_hash`, which
-refuses resume of earlier runs and requires a new freeze tag. Decide whether they land before the pilot and freeze
-(recommended, so the frozen code is the reviewed code) or after the campaign.
+Phase 5 (audit steps 15–18) is complete except branch protection. What remains is paid pilot and
+campaign work (Phases 3–4), manual bug confirmation and external administration.
 
 ## Next verification gate
 
@@ -178,8 +182,7 @@ refuses resume of earlier runs and requires a new freeze tag. Decide whether the
   https://github.com/plasma-umass/coverup/blob/main/src/coverup/coverup.py.
 
 Order: supply the Anthropic key and approve spend; run the one-seed live pilot on toolz;
-produce CoverUp bundles; decide the campaign `replay_only` value and the Phase 5 items above;
-commit, then freeze and tag; run the three
+produce CoverUp bundles; commit, then freeze and tag; run the three
 target configurations with ten seeds each; aggregate and write the measured report. See the
 [execution guide](execution-guide.md) for the commands.
 

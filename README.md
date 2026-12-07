@@ -182,11 +182,10 @@ kernel exploits or hostile hardware.
 
 **Live calls need three conditions.** A paid request requires the `--live` flag, the
 `ANTHROPIC_API_KEY` environment variable, **and** `replay_only: false` in the configuration. With
-`replay_only: true` (the default, and the setting in the three campaign configs), a run replays
+`replay_only: true` (the default), a run replays
 cached responses even with `--live`, and fails on any cache miss. Without `--live`, a Docker-backed
 run also replays only. `helia doctor` reports whether the key is present without printing it.
-Changing the campaign configs to `replay_only: false` is a spend-enabling decision and is pending
-(see the [remaining-work table](docs/implementation-status.md#remaining-work-and-phase-mapping-2026-12-06)).
+The pilot and campaign configs set `replay_only: false`.
 
 **Budgets are reserved before spending.** Each generating arm has a dollar cap (`budget_usd`)
 and a call cap (`max_calls`). Each request reserves its worst-case cost before it is sent. A run
@@ -364,7 +363,7 @@ is `schema_version: 3`.
 | `model` | string | empty | Model identifier. Required for generating arms with the `docker` backend. |
 | `input_per_million` | float | `0` | Input price per million tokens. Must be above 0 for generating arms. |
 | `output_per_million` | float | `0` | Output price per million tokens. Must be above 0 for generating arms. |
-| `replay_only` | boolean | `true` | When true, the run replays from the cache only: cache misses are errors, and live calls are blocked even with `--live`. The pilot sets `false`. The campaign configs currently set `true`, so they cannot make paid calls until it is changed. |
+| `replay_only` | boolean | `true` | When true, the run replays from the cache only: cache misses are errors, and live calls are blocked even with `--live`. The pilot sets `false`. The pilot and campaign configs set `false`. |
 | `cache` | path | `.helia-cache` | Response cache, shared across runs. |
 | `runs` | path | `runs` | Output root for run folders. |
 | `exploration` | float | `0.15` | 0 to 1. Exploration term in the policy's choice rules, including the UCB category bandit. |
@@ -391,10 +390,9 @@ Example configurations:
 | [configs/repo-*.yaml](configs) | Per-target qualification configs (used by `qualify_targets.py`). |
 | [configs/history-toolz.yaml](configs/history-toolz.yaml) | Historical-fix check for the Toolz `merge_with` bug. |
 
-Campaign configs set `replay_only: true` and `require_tag: true`. The pilot sets
-`replay_only: false` and `require_tag: false`, and it covers one seed only. Because the campaign
-configs replay only, a live campaign would make no paid calls until `replay_only` is changed. That
-change is a pending decision, and it must be committed and tagged before the campaign starts.
+Campaign configs set `replay_only: false` and `require_tag: true`, so a live campaign needs the key,
+`--live` and a clean tagged tree. The pilot sets `require_tag: false` and covers one seed only.
+`helia experiment` caps each repository, arm and seed tuple separately, so the campaign worst case is about $378; the `api_spend_cap_usd` printed by `estimate` is the cap for one `helia run`.
 
 ## Command reference
 
@@ -495,7 +493,8 @@ Example bundle:
 ## Reproducibility and resumption
 
 - **Identity.** A run's default identifier is the first 16 hex characters of a hash over the
-  configuration, the target's file contents and the implementation (`src/`, `contracts/`, `uv.lock`).
+  configuration, the target's file contents and the implementation (`src/helia`, `contracts/`, and `uv.lock`, or the installed
+  dependency versions outside a source checkout).
   Reusing a run identifier with changed inputs is refused.
 - **Provenance.** The manifest records the configuration hash, the target fingerprint, the target and
   Helia Git commits and tag state, the runner image ID, and whether the run is synthetic.
@@ -528,13 +527,13 @@ Local checks, in the order CI runs them:
 ```sh
 uv run ruff check .
 uv run mypy src contracts
-uv run pytest -q
+uv run pytest -q --cov=helia --cov=contracts --cov-fail-under=75
 uv run helia run configs/demo.yaml
 ```
 
-Latest local run on 2026-12-06: ruff passed, mypy passed for 30 source files, and pytest gave
-`76 passed, 1 skipped` (the skipped test is the Docker integration test, which needs
-`HELIA_DOCKER_IMAGE`). With the image set, that test passed.
+Latest local run on 2026-12-07: ruff passed, mypy passed for 31 source files, coverage was 80%, and pytest gave
+`77 passed, 1 skipped` (the skipped test is the Docker integration test, which needs
+`HELIA_DOCKER_IMAGE`). It passed with the image set on 2026-12-06.
 
 The test suite covers the controller and resume rules, the policy, the prompt budget, cache and
 budget logic, mutant sampling and the held-out split, Docker settings, triage and historical checks,
@@ -557,7 +556,7 @@ environment, because the GitHub CLI is not installed there.
 
 | Area | State | Evidence |
 | --- | --- | --- |
-| Foundation: configs, contracts, fakes, tests, CI | Done | 76 tests; CI workflow |
+| Foundation: configs, contracts, fakes, tests, CI | Done | 77 tests; CI workflow |
 | Docker execution and sandbox | Verified locally (Windows Docker Desktop) and in Linux CI | Integration test passed 2026-12-06 |
 | Target qualification (3 targets) | Verified locally on 2026-12-06 | `targets/runtime-audit.json`, all 3 targets passed |
 | Historical bug check (Toolz `merge_with`) | Verified locally on 2026-12-06 | `check_history.py` confirmed |
