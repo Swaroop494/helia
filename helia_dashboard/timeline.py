@@ -15,6 +15,9 @@ PILOT = "pilot run, not the full experiment"
 def _code(reader: Reader, config: dict, base: str, rounds: int) -> list:
     """The model's reply per round, from the response cache, or None where unprovable."""
     ledger = reader.expect(f"{base}/llm-ledger.json", list, required=False) or []
+    # A running arm logs the next round's call before policy.json lists that round.
+    if len(ledger) == rounds + 1 and not (reader.root / base / "complete.json").is_file():
+        ledger = ledger[:rounds]
     # One call per round is the only case where ledger position identifies the round.
     if len(ledger) != rounds or not config.get("cache"):
         return [None] * rounds
