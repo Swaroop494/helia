@@ -1,0 +1,7 @@
+{
+  "note": "PRESENTATION-ONLY. Fixed animation timings in seconds; none of them measure the run.",
+  "intro": { "word": 0.5, "wordStagger": 0.045, "node": 0.35, "nodeStagger": 0.06, "nodesAt": 0.55 },
+  "stage": { "connector": 0.4, "morph": 0.2, "ring": 0.75, "settle": 0.28, "gap": 0.1 },
+  "failure": { "shake": 0.28, "flash": 0.16, "crack": 0.4, "crackStagger": 0.045, "shard": 0.65, "shardStagger": 0.03 },
+  "ui": { "panel": 0.24, "exit": 0.18, "count": 0.8, "cardStagger": 0.05 }
+}
