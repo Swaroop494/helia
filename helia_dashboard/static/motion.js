@@ -86,7 +86,7 @@ export function pipelineTimeline(t, stages, wires, extra) {
     const glyph = stage.el.querySelector(".glyph");
     const ring = stage.el.querySelector(".ring");
     const glow = stage.el.querySelector(".glow");
-    const node = stage.el.querySelector(".node");
+    const art = stage.el.querySelector(".node svg");
     gsap.set(glyph, { attr: { d: GLYPHS.pending } });
     gsap.set(ring, { drawSVG: "0%" });
     const wire = wires[i - 1];
@@ -108,7 +108,7 @@ export function pipelineTimeline(t, stages, wires, extra) {
         .to(ring, { drawSVG: "100%", duration: t.ring, ease: "none" }, start)
         .to(glyph, { morphSVG: GLYPHS[stage.state], duration: t.morph, ease: "out" }, start + t.ring)
         .to(glow, { opacity: 0, duration: t.settle }, start + t.ring)
-        .fromTo(node, { scale: 0.92 }, { scale: 1, duration: t.settle, ease: "back.out(2)", immediateRender: false }, start + t.ring);
+        .fromTo(art, { scale: 0.92 }, { scale: 1, duration: t.settle, ease: "back.out(2)", immediateRender: false }, start + t.ring);
       if (stage.state === "failed" && extra?.stage === stage.id) child.add(extra.build(), start + t.ring);
     }
     const at = master.duration() + (i ? t.gap : 0);

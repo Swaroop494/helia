@@ -248,7 +248,8 @@ def build(run_dir: Path) -> dict:
 
     def total(key):
         values = [f.get(key) for f in finals]
-        if not values or any(not isinstance(v, int | float) for v in values):
+        # A sum over only some arm runs is not the run's total.
+        if not values or len(finals) != len(arm_dirs) or any(not isinstance(v, int | float) for v in values):
             return None
         return sum(values)
 
@@ -296,14 +297,14 @@ def build(run_dir: Path) -> dict:
              fact("Timeouts", total("feedback_timeouts"), per_arm, "never counted as kills"),
          ]),
         ("heldout", "Score held-out", "Open the sealed mutants once and score every arm.",
-         total("heldout_total") is not None, [
+         bool(finals), [
              fact("Held-out kills", total("heldout_killed"), per_arm, "summed over arms and seeds"),
              fact("Held-out trials", total("heldout_total"), per_arm),
              fact("Infrastructure errors", total("heldout_infrastructure_errors"), per_arm),
              fact("Timeouts", total("heldout_timeouts"), per_arm),
          ]),
         ("report", "Report", "Write metrics, curves, verdicts and evidence.",
-         "report.html" in present, [
+         len(present) == len(ARTIFACTS), [
              fact("Run status", manifest.get("status"), "manifest.json"),
              fact("Artifacts readable", len(present), "run directory", f"of {len(ARTIFACTS)}"),
          ]),

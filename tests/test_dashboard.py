@@ -203,3 +203,11 @@ def test_never_imports_experiment_or_backend_code():
             "{'helia', 'contracts', 'anthropic', 'cosmic_ray'}]\n"
             "assert not bad, bad")
     subprocess.run([sys.executable, "-c", code], cwd=ROOT, check=True)
+
+
+def test_partial_totals_are_missing_not_recorded(tmp_path):
+    run = make_run(tmp_path)
+    put(run / "seed-0/repo/heldout-results.json", [])
+    data = build(run)
+    assert facts(data, "heldout")["Held-out kills"]["tag"] == "MISSING"
+    assert facts(data, "generate")["Tests generated"]["value"] is None

@@ -76,13 +76,15 @@
         <label class="controls">Show kills for <select id="arm-pick"></select></label>
       </div>
       <p>Each square is one mutant. A filled square was <strong>killed</strong>: the chosen arm's tests failed on it.
-        Only held-out squares have a final outcome recorded here.</p>
+        Dotted squares have no per-mutant outcome shown here: that is every feedback square.</p>
       <div id="split"></div>
     </section>
 
     <section id="scores" aria-labelledby="scores-title" hidden>
       <h2 id="scores-title">Held-out mutation score</h2>
-      <p>Share of sealed mutants each approach (<em>arm</em>) killed, with a 95% interval across seeds.</p>
+      <p>Share of sealed mutants each approach (<em>arm</em>) killed, with a 95% interval across repeated random samples (<em>seeds</em>).</p>
+      <p><strong>repo</strong>: the project's own tests. <strong>one-shot</strong>: a model with no feedback. <strong>guided</strong>: the method under test, with feedback. <strong>random</strong>: same feedback, random choices. <strong>coverup</strong>: an external tool.</p>
+      <p id="takeaway" class="notice" hidden></p>
       <div id="score-body"></div>
     </section>
 

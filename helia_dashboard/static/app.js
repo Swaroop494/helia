@@ -3,7 +3,7 @@ import {
   GLYPHS, drawGeometry, failureTimeline, showCracked, clearCracks, pipelineTimeline, intro,
 } from "./motion.js";
 
-/* global gsap, Flip */
+/* global gsap, Flip, ScrollTrigger */
 const $ = (s, root = document) => root.querySelector(s);
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -30,6 +30,7 @@ boot().catch((error) => {
 });
 
 async function boot() {
+  addEventListener("scroll", () => { $("#tip").hidden = true; }, { passive: true });
   [data, timing] = await Promise.all(["data.json", "timing.json"].map(async (url) => {
     const response = await fetch(url);
     if (!response.ok) throw new Error(`${url} returned ${response.status}`);
@@ -75,8 +76,11 @@ function stagesView() {
   const step = (delta) => {
     stepIndex = Math.min(data.stages.length - 1, Math.max(0, stepIndex + delta));
     openDetail(stepIndex, false);
+    $("#prev").disabled = stepIndex === 0;
+    $("#next").disabled = stepIndex === data.stages.length - 1;
     say(`Stage ${stepIndex + 1} of ${data.stages.length}: ${data.stages[stepIndex].title}, ${STATE_WORD[data.stages[stepIndex].state]}.`);
   };
+  $("#prev").disabled = true;
   $("#prev").addEventListener("click", () => step(-1));
   $("#next").addEventListener("click", () => step(1));
 }
@@ -90,6 +94,8 @@ function toggleStage(i, animate) {
 function openDetail(i, animate, focus = false) {
   const stage = data.stages[i];
   const detail = $("#detail");
+  master?.pause();
+  if (master) paintStates(false);
   restoreNode(false);
   const item = document.querySelectorAll(".stage")[i];
   const node = $(".node", item);
@@ -116,7 +122,10 @@ function openDetail(i, animate, focus = false) {
     Flip.from(state, { duration: timing.ui.panel, ease: "inOut", scale: true });
     gsap.from(detail, { opacity: 0, y: -8, duration: timing.ui.panel, ease: "out" });
   }
-  if (focus) $("#detail-title").focus({ preventScroll: true });
+  if (focus) {
+    $("#detail-title").focus({ preventScroll: true });
+    detail.scrollIntoView({ block: "nearest" });
+  }
 }
 
 function stageProblems(stage) {
@@ -199,10 +208,14 @@ function paintStates(announce) {
 }
 
 function buildTimeline(progress) {
+  // the timeline animates the nodes, so none may be away in the detail panel
+  restoreNode(false);
+  $("#detail").hidden = true;
+  openStage = null;
   master?.kill();
   lastStates = "";
   clearCracks($("#terminal"));
-  gsap.set(".node, .glow, .ring, .glyph", { clearProps: "all" });
+  gsap.set(".node, .node svg, .glow, .ring, .glyph", { clearProps: "all" });
   layoutWires();
   const recorded = data.failure.mode === "recorded" && !example;
   ({ master, spans } = pipelineTimeline(
@@ -232,7 +245,10 @@ function motion() {
     closeStage(false);
     buildTimeline(0);
     const opening = intro(timing.intro, $("#headline"), document.querySelectorAll(".stage"));
-    opening.eventCallback("onComplete", () => { layoutWires(); buildTimeline(0); master.play(); });
+    const visible = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) { visible.disconnect(); master.play(); }
+    }, { threshold: 0.6 });
+    opening.eventCallback("onComplete", () => { buildTimeline(0); visible.observe($("#schematic")); });
     // Any input skips the intro.
     const skip = () => { if (opening.progress() < 1) opening.progress(1); };
     for (const type of ["pointerdown", "keydown", "wheel"]) addEventListener(type, skip, { passive: true });
@@ -248,22 +264,27 @@ function motion() {
     revealOnScroll();
     return () => {
       redraw.disconnect();
+      visible.disconnect();
       for (const type of ["pointerdown", "keydown", "wheel"]) removeEventListener(type, skip);
       master?.kill();
     };
   });
   $("#play").addEventListener("click", () => {
     if (master.isActive()) master.pause();
-    else if (master.progress() === 1) { clearCracks($("#terminal")); master.restart(); }
-    else master.play();
+    else {
+      if (openStage !== null) closeStage(false);
+      if (master.progress() === 1) { clearCracks($("#terminal")); master.restart(); }
+      else master.play();
+    }
     paintStates(false);
   });
-  $("#restart").addEventListener("click", () => { clearCracks($("#terminal")); master.restart(); paintStates(false); });
+  $("#restart").addEventListener("click", () => { if (openStage !== null) closeStage(false); clearCracks($("#terminal")); master.restart(); paintStates(false); });
   $("#scrub").addEventListener("input", (event) => { master.pause().progress(event.target.value / 1000); paintStates(false); });
   addEventListener("beforeprint", () => {
     master?.pause().progress(1);
     document.querySelectorAll("[data-count]").forEach((n) => { gsap.killTweensOf(n); n.textContent = n.dataset.count; });
     gsap.set("figure .series", { drawSVG: "100%" });
+    gsap.set("figure .mark", { opacity: 1 });
   });
 }
 
@@ -271,16 +292,16 @@ function motion() {
 
 function setBadge(state) {
   const badge = $("#badge");
-  const word = { failed: "Failed", done: "No failure recorded", missing: "Missing", pending: "Waiting", active: "Replaying" }[state];
+  const word = { example: "Example failure", failed: "Failed", done: "No failure recorded", missing: "Missing", pending: "Waiting", active: "Replaying" }[state];
   if (badge.dataset.state === state) return;
   badge.dataset.state = state;
-  gsap.to("#badge-glyph", { morphSVG: GLYPHS[state], duration: still.matches ? 0 : timing.stage.morph, ease: "out", overwrite: true });
+  gsap.to("#badge-glyph", { morphSVG: GLYPHS[state === "example" ? "failed" : state], duration: still.matches ? 0 : timing.stage.morph, ease: "out", overwrite: true });
   badge.lastElementChild.textContent = word;
 }
 
 function announceFailure() {
   const scene = example ?? data.failure;
-  setBadge("failed");
+  setBadge(scene.mode === "example" ? "example" : "failed");
   $("#alert").textContent = `${scene.mode === "example" ? "Illustrative example, not from this run. " : ""}Test execution failed: ${scene.title}. ${scene.lines[0] ?? ""}`;
 }
 
@@ -311,13 +332,14 @@ function consoleView() {
   $("#replay-failure").hidden = !recorded;
   let scene = null;
   const play = () => {
+    if (master) { master.progress(1).pause(); paintStates(false); }
     scene?.kill();
     clearCracks(terminal);
     if (still.matches) { showCracked(terminal); announceFailure(); return; }
     setBadge("active");
     scene = failureTimeline(timing.failure, terminal, announceFailure);
   };
-  $("#replay-failure").addEventListener("click", () => { master?.pause(); play(); });
+  $("#replay-failure").addEventListener("click", play);
   $("#show-failure").addEventListener("click", () => {
     if (example) {
       example = null;
@@ -393,7 +415,11 @@ function scoresView() {
       el("td", { class: "col-extra" }, percent(a.valid_test_rate)),
       el("td", { class: "col-extra" }, show(a.cost_per_killed_mutant)));
   });
-  $("#score-body").replaceChildren(el("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": "Scores by arm" },
+  if (data.banner) {
+    $("#takeaway").textContent = `${data.banner}. These numbers show that the pipeline works, not which approach is better.`;
+    $("#takeaway").hidden = false;
+  }
+  $("#score-body").replaceChildren(el("p", { class: "narrow-note fine" }, "Seeds, valid-test rate and cost per kill are hidden on narrow screens; see arm-summary.json below."), el("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": "Scores by arm" },
     el("table", {},
       el("caption", {}, "RECORDED from arm-summary.json. N/A marks an undefined or missing value; it is not zero."),
       el("thead", {}, el("tr", {}, ...["Arm", "Score", "0 to 100%, interval in yellow", "95% interval", "Seeds", "Valid tests", "$ per kill"]
@@ -468,14 +494,21 @@ function chart(series) {
     hit.addEventListener("blur", close);
     svg.append(hit);
   }
-  return el("figure", {}, el("figcaption", {}, series.label), svg);
+  const short = Object.entries(series.arms).filter(([, line]) => line.at(-1)[0] < maxX)
+    .map(([arm, line]) => `${arm} ends at round ${line.at(-1)[0]}`);
+  const note = ["Lines that coincide are drawn on top of each other.", short.join(", ")].filter(Boolean).join(" ");
+  return el("figure", {}, el("figcaption", {}, series.label), svg, el("p", { class: "fine" }, note));
 }
 
 function revealOnScroll() {
   document.querySelectorAll("figure").forEach((figure) => {
-    gsap.timeline({ scrollTrigger: { trigger: figure, start: "clamp(top 90%)", end: "clamp(top 45%)", scrub: true } })
+    const draw = gsap.timeline({ paused: true })
       .fromTo(figure.querySelectorAll(".series"), { drawSVG: "0%" }, { drawSVG: "100%", ease: "none" })
       .fromTo(figure.querySelectorAll(".mark"), { opacity: 0 }, { opacity: 1, stagger: { amount: 0.4 }, duration: 0.1 }, 0);
+    ScrollTrigger.create({
+      trigger: figure, start: "clamp(top 95%)", end: "clamp(top 65%)",
+      onUpdate: (self) => draw.progress(Math.max(draw.progress(), self.progress)),
+    });
   });
   const once = (target, run) => new IntersectionObserver((entries, observer) => {
     if (entries.some((e) => e.isIntersecting)) { observer.disconnect(); run(); }
@@ -499,7 +532,8 @@ function evidenceView() {
   $("#artifact-list").replaceChildren(...data.artifacts.map((a) => el("li", {},
     a.state === "ok"
       ? el("a", { href: `artifacts/${a.name}`, target: "_blank", rel: "noopener" }, a.name)
-      : el("span", { class: "bad" }, `${a.name}: ${a.state.toUpperCase()} ${a.detail}`),
+      : el("span", { class: "bad" }, a.state === "missing" ? `${a.name}: not found in the run folder.`
+        : `${a.name}: could not be read (${a.detail}). Fix or regenerate it, then rebuild.`),
     tag(a.state === "ok" ? "RECORDED" : "MISSING"))));
   const body = $("#evidence-body");
   const other = data.problems.filter((p) => !data.artifacts.some((a) => a.name === p.file));
