@@ -5,10 +5,12 @@ import subprocess
 import time
 from pathlib import Path
 
-from contracts.models import BugLead, Failure, Metrics
+from contracts.models import Arm, BugLead, Failure, Metrics, Mutant, Region, RepoIndex
 from helia.analysis import analyse, coverage_fraction, killed, triage
+from helia.analysis.triage import make_judge, minimize_module
 from helia.baselines import load_coverup
 from helia.controller.config import Config
+from helia.controller.identity import implementation_hash, source_checkout
 from helia.diagnostics import event
 from helia.executor import DockerExecutor
 from helia.fakes import FakeExecutor, FakeLLM
@@ -21,7 +23,7 @@ from helia.policy import Policy
 from helia.repo_index import build_index
 
 
-def git_metadata(root: Path):
+def git_metadata(root: Path) -> dict:
     def git(*args):
         p = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
                            timeout=15)
@@ -38,19 +40,12 @@ def run_experiment(config: Config, run_id: str | None = None, *, live: bool = Fa
     """Resume completed arms and replay incomplete arms from cached calls."""
     started = time.monotonic()
     target_hash = tree_hash(config.repo)
-    tool_root = Path(__file__).resolve().parents[3]
-    implementation_hash = digest(
-        [
-            tree_hash(tool_root / "src"),
-            tree_hash(tool_root / "contracts"),
-            (tool_root / "uv.lock").read_text(),
-        ]
-    )
+    code_hash = implementation_hash()
     identity = digest(
         {
             "config": config.model_dump(mode="json"),
             "target_hash": target_hash,
-            "implementation_hash": implementation_hash,
+            "implementation_hash": code_hash,
         }
     )
     run_id = run_id or identity[:16]
@@ -66,7 +61,10 @@ def run_experiment(config: Config, run_id: str | None = None, *, live: bool = Fa
         if manifest_path.exists() and json.loads(manifest_path.read_text())["identity"] != identity:
             raise ValueError("Resume refused: configuration or target contents changed")
         metadata = git_metadata(config.repo)
-        tool_metadata = git_metadata(Path(__file__).resolve().parents[3])
+        checkout = source_checkout()
+        tool_metadata = (
+            git_metadata(checkout) if checkout else {"commit": None, "tag": None, "dirty": False}
+        )
         if (
             config.require_tag
             and config.backend != "fake"
@@ -92,7 +90,7 @@ def run_experiment(config: Config, run_id: str | None = None, *, live: bool = Fa
                 "target_hash": target_hash,
                 "target_git": metadata,
                 "helia_git": tool_metadata,
-                "implementation_hash": implementation_hash,
+                "implementation_hash": code_hash,
                 "synthetic": config.backend == "fake",
                 "status": "running",
             },
@@ -156,8 +154,7 @@ def run_experiment(config: Config, run_id: str | None = None, *, live: bool = Fa
         lock.unlink(missing_ok=True)
 
 
-def _run_arm(config, index, mutants, executor, arm, seed, directory, target_hash, live=False):
-    directory.mkdir(parents=True, exist_ok=True)
+def _make_llm(config: Config, directory: Path, live: bool) -> CachedLLM:
     # Keep a persistent spend ledger across restarts. Replaying completed requests
     # uses a fresh logical ledger but the cached provider is free of new API charges.
     ledger = directory / "llm-ledger.json"
@@ -178,6 +175,65 @@ def _run_arm(config, index, mutants, executor, arm, seed, directory, target_hash
         # Preserve spent/reserved amounts; reconstruct deterministic algorithmic calls
         # through a separate replay ledger and subtract unresolved reservations.
         llm.entries = []
+    return llm
+
+
+def _coverup_tests(config: Config, seed: int, target_hash: str) -> tuple[list[str], float]:
+    if config.backend == "fake":
+        return [FakeLLM().complete("fake", "coverup", {}).text], 0.0
+    assert config.coverup_bundle is not None  # enforced by Config validation
+    bundle = load_coverup(
+        config.coverup_bundle,
+        target_hash,
+        seed,
+        config.model,
+        config.budget_usd,
+        config.max_calls,
+    )
+    return list(bundle.tests.values()), bundle.cost_usd
+
+
+def _triage_candidate(
+    config: Config,
+    executor: DockerExecutor | FakeExecutor,
+    llm: CachedLLM,
+    region: Region,
+    name: str,
+    source: str,
+    directory: Path,
+) -> BugLead:
+    """Rerun a rejected module alone, classify it and export a repro for bug leads."""
+    isolated = [executor.run(config.repo, {name: source}) for _ in range(config.reruns)]
+    lead_source = source
+    if config.minimize_leads:
+        lead_source, isolated = minimize_module(
+            source, name, config.repo, executor, isolated, config.reruns
+        )
+    judge = make_judge(llm, region.source) if config.triage_judge else None
+    try:
+        lead = triage(lead_source, isolated, judge)
+    except (BudgetExceeded, ValueError):
+        lead = triage(lead_source, isolated)
+    write_json(directory / f"triage/{lead.id}.json", lead)
+    if lead.status == "bug_lead":
+        repro = directory / "triage" / f"test_repro_{lead.id}.py"
+        repro.write_text(lead.test_source, encoding="utf-8")
+    return lead
+
+
+def _run_arm(
+    config: Config,
+    index: RepoIndex,
+    mutants: list[Mutant],
+    executor: DockerExecutor | FakeExecutor,
+    arm: Arm,
+    seed: int,
+    directory: Path,
+    target_hash: str,
+    live: bool = False,
+) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    llm = _make_llm(config, directory, live)
     policy = Policy(seed, config.exploration, config.coverage_weight, config.alive_weight)
     feedback = [m for m in mutants if m.split == "feedback"]
     heldout = [m for m in mutants if m.split == "heldout"]
@@ -198,7 +254,7 @@ def _run_arm(config, index, mutants, executor, arm, seed, directory, target_hash
     kills = {r.mutant_id for r in results if killed(r)}
     external_cost = 0.0
 
-    def record(round_number, held_results=None):
+    def record(round_number: int, held_results: list | None = None) -> None:
         held_kills = sum(killed(r) for r in held_results) if held_results is not None else None
         cost = llm.cost + external_cost
         metric = Metrics(
@@ -235,20 +291,9 @@ def _run_arm(config, index, mutants, executor, arm, seed, directory, target_hash
         write_json(directory / "metrics.json", metrics)
 
     record(0)
-    imported = []
+    imported: list[str] = []
     if arm == "coverup":
-        if config.backend == "fake":
-            imported = [FakeLLM().complete("fake", "coverup", {}).text]
-        else:
-            bundle = load_coverup(
-                config.coverup_bundle,
-                target_hash,
-                seed,
-                config.model,
-                config.budget_usd,
-                config.max_calls,
-            )
-            imported, external_cost = list(bundle.tests.values()), bundle.cost_usd
+        imported, external_cost = _coverup_tests(config, seed, target_hash)
     rounds = 0 if arm == "repo" else (len(imported) if arm == "coverup" else config.rounds)
     for round_number in range(1, rounds + 1):
         previous_kills, previous_coverage, previous_failures, previous_cost = (
@@ -309,24 +354,11 @@ def _run_arm(config, index, mutants, executor, arm, seed, directory, target_hash
                     [r.model_dump() for r in results],
                 )
             else:
-                from helia.analysis.triage import make_judge, minimize_module
-
-                isolated = [executor.run(config.repo, {name: source}) for _ in range(config.reruns)]
-                lead_source = source
-                if config.minimize_leads:
-                    lead_source, isolated = minimize_module(
-                        source, name, config.repo, executor, isolated, config.reruns
+                leads.append(
+                    _triage_candidate(
+                        config, executor, llm, region, name, source, directory
                     )
-                judge = make_judge(llm, region.source) if config.triage_judge else None
-                try:
-                    lead = triage(lead_source, isolated, judge)
-                except (BudgetExceeded, ValueError):
-                    lead = triage(lead_source, isolated)
-                leads.append(lead)
-                write_json(directory / f"triage/{lead.id}.json", lead)
-                if lead.status == "bug_lead":
-                    repro = directory / "triage" / f"test_repro_{lead.id}.py"
-                    repro.write_text(lead.test_source, encoding="utf-8")
+                )
         except BudgetExceeded:
             break
         except (ValueError, SyntaxError) as exc:
