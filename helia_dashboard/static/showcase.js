@@ -28,37 +28,120 @@ function graph() {
     svg.append(el("svg:g", { id: `n-${id}` }, el("svg:rect", { x: x - 54, y: y - 20, width: 108, height: 40 }),
       el("svg:text", { x, y: y + 4 }, label)));
   }
-  svg.append(el("svg:circle", { id: "packet", r: 8, cx: at.index[0], cy: at.index[1] - 30 }));
+  for (const [id, r] of [["trail2", 4], ["trail1", 6], ["packet", 8]]) {
+    svg.append(el("svg:circle", { id, class: id === "packet" ? null : "trail", r, cx: at.index[0], cy: at.index[1] - 20 }));
+  }
+}
+// The packet follows the drawn edges: along the pipeline, or back round the loop.
+const ORDER = ["index", "sample", "split", "select", "generate", "validate", "score", "reward", "update"];
+let here = "index";
+function route(from, to) {
+  const a = ORDER.indexOf(from), b = ORDER.indexOf(to);
+  if (a >= 0 && b > a) return ORDER.slice(a + 1, b + 1);
+  if (from === "update" && b >= 3) return ORDER.slice(3, b + 1);
+  return [to];
 }
 function light(stage) {
   for (const [id] of NODES) $(`#n-${id}`).classList.toggle("on", id === stage);
   $("#graph .loop").classList.toggle("on", stage === "reward" || stage === "update");
-  gsap.to("#packet", { attr: { cx: at[stage][0], cy: at[stage][1] - 30 }, duration: still ? 0 : 0.4, ease: "power2.inOut" });
+  const stops = route(here, stage);
+  here = stage;
+  ["#packet", "#trail1", "#trail2"].forEach((dot, i) => {
+    gsap.killTweensOf(dot);
+    const move = gsap.timeline({ delay: still ? 0 : i * 0.06 });
+    for (const s of stops) move.to(dot, { attr: { cx: at[s][0], cy: at[s][1] - 20 }, duration: still ? 0 : 0.45 / stops.length, ease: "none" });
+  });
 }
 
 /* ---------- scenes ---------- */
 let run = {}, regions = [], mutants = [];
 
-/** Ghost cursor glides to the target; the working panel gets a short zoom. */
-function camera(panel, target) {
-  for (const p of document.querySelectorAll(".grid figure")) p.classList.toggle("active", p.id === panel);
-  const node = target ?? $(`#${panel}`);
-  node.scrollIntoView({ block: "nearest" });
-  const box = node.getBoundingClientRect();
-  gsap.to("#cursor", { opacity: 1, x: box.left + scrollX + Math.min(60, box.width / 2), y: box.top + scrollY + box.height / 2, duration: still ? 0 : 0.5, ease: "power2.inOut" });
-  if (!still) gsap.fromTo(`#${panel}`, { scale: 1.025 }, { scale: 1, duration: 0.5 });
+let acting = ""; // the file the current event was read from, shown on the cursor
+let agent = false;
+function log(text) {
+  $("#log").append(el("li", {}, text));
+  while ($("#log").children.length > 6) $("#log").firstChild.remove();
 }
 
-function showRegion(id, mutantLine) {
+function ripple(delay) {
+  if (!still) gsap.fromTo("#cursor i", { scale: 0.2, opacity: 1 }, { scale: 1.4, opacity: 0, delay, duration: 0.4, overwrite: true });
+}
+
+/** Agent view: pan and zoom the page so the panel fills the window; returns where target lands. */
+function frame(panel, target) {
+  const main = $("main"), s0 = Number(gsap.getProperty(main, "scale")), x0 = Number(gsap.getProperty(main, "x")), y0 = Number(gsap.getProperty(main, "y"));
+  const origin = main.getBoundingClientRect();
+  const local = (node) => { // position inside main, as if it were not zoomed
+    const b = node.getBoundingClientRect();
+    return { x: (b.left - origin.left) / s0, y: (b.top - origin.top) / s0, w: b.width / s0, h: b.height / s0 };
+  };
+  const left = origin.left - x0, top = origin.top - y0;
+  const p = local(panel), t = local(target), free = innerHeight * 0.56;
+  const scale = Math.max(0.6, Math.min(innerWidth * 0.92 / p.w, free / Math.min(p.h, free), 1.8));
+  const x = innerWidth / 2 - left - (p.x + p.w / 2) * scale;
+  // Centre the panel if it fits, otherwise centre what the agent is pointing at.
+  const middle = p.h * scale <= free ? p.y + p.h / 2 : t.y + Math.min(t.h, free / scale) / 2;
+  const y = innerHeight * 0.52 - top - middle * scale;
+  gsap.to(main, { x, y, scale, duration: still ? 0 : 0.6, ease: "power3.inOut", overwrite: true });
+  return [left + x + (t.x + Math.min(70, t.w / 2)) * scale, top + y + (t.y + Math.min(t.h / 2, 60)) * scale];
+}
+
+/** Ghost cursor glides to the target, labels what it is reading, and clicks it. */
+function camera(panel, target) {
+  for (const p of document.querySelectorAll(".grid figure")) p.classList.toggle("active", p.id === panel);
+  for (const n of document.querySelectorAll(".aim")) n.classList.remove("aim");
+  const node = target ?? $(`#${panel}`);
+  if (target) target.classList.add("aim");
+  let x, y;
+  if (agent) {
+    const pre = node.closest("pre");
+    if (pre && pre !== node) pre.scrollTop = node.offsetTop - pre.offsetTop - pre.clientHeight / 2;
+    [x, y] = frame($(`#${panel}`), node);
+    log(`move → ${panel.replace("p-", "")} · click`);
+  } else {
+    node.scrollIntoView({ block: "nearest" });
+    const box = node.getBoundingClientRect();
+    x = box.left + scrollX + Math.min(60, box.width / 2);
+    y = box.top + scrollY + box.height / 2;
+    if (!still) gsap.fromTo(`#${panel}`, { scale: 1.025 }, { scale: 1, duration: 0.5 });
+  }
+  $("#cursor span").textContent = acting;
+  gsap.to("#cursor", { opacity: 1, x, y, duration: still ? 0 : 0.6, ease: "power2.inOut", overwrite: true });
+  ripple(0.6);
+}
+
+/** Show a region; for a mutant, its line struck through with the mutated line typed under it. */
+function showRegion(id, mutant) {
   const region = regions.find((r) => r.id === id) ?? regions[0];
   if (!region) return null;
+  $("#break").hidden = true;
   $("#where").textContent = `${region.file} lines ${region.line}–${region.end_line} · RECORDED from index.json`;
-  $("#code").replaceChildren(...String(region.source ?? "").split("\n").map((text, i) => {
+  const row = (cls, n, mark, text) => el("span", { class: cls }, `${String(n).padStart(4)} ${mark} ${text}`);
+  $("#code").replaceChildren(...String(region.source ?? "").split("\n").flatMap((text, i) => {
     const n = region.line + i;
-    const here = mutants.filter((m) => m.file === region.file && m.line === n).length;
-    return el("span", { class: n === mutantLine ? "target" : null }, `${String(n).padStart(4)}  ${text}${here ? `   ◆ ${here} mutant(s)` : ""}`);
+    const planted = mutants.filter((m) => m.file === region.file && m.line === n).length;
+    const line = `${text}${planted ? `   ◆ ${planted} mutant(s)` : ""}`;
+    if (n !== mutant?.line) return [row(null, n, " ", line)];
+    if (!mutant.diff) return [row("target", n, " ", line)];
+    const after = row("target", n, "+", "");
+    type(after, `${String(n).padStart(4)} + ${mutant.diff.after}`);
+    return [row("was", n, "-", mutant.diff.before), after];
   }));
   return $("#code .target") ?? $("#code");
+}
+
+/** The first of these mutants with a recorded failure: its changed code and the failing test. */
+function broke(ids, breaks = {}) {
+  const found = ids.map((id) => mutants.find((m) => m.id === id)).filter(Boolean);
+  const m = found.find((x) => x.diff && breaks[x.id]) ?? found.find((x) => breaks[x.id]) ?? found[0];
+  $("#mutant-note").textContent = m ? `Killed: ${m.operator} at ${m.file}:${m.line}` : "";
+  if (!m) return null;
+  const line = showRegion(m.region, m);
+  const why = breaks[m.id];
+  if (!why) return line;
+  $("#break").hidden = false;
+  $("#break").textContent = `FAILED ${why.nodeid}\n${why.type}: ${why.message}`;
+  return $("#break");
 }
 
 function cells() {
@@ -94,16 +177,19 @@ function ucb({ counts, rewards }) {
   meters("#ucb", Object.keys(counts).map((c) => [c, score(c), counts[c] ? num(score(c)) : "untried"]));
 }
 
-let typing = 0;
+const typing = new Map(); // one timer per element
+const stopTyping = () => { for (const t of typing.values()) clearInterval(t); typing.clear(); };
 function type(node, text) {
-  clearInterval(typing);
+  const key = node.id || "code";
+  clearInterval(typing.get(key));
   if (still) { node.textContent = text; return; }
   let n = 0;
   const each = Math.max(1, Math.ceil(text.length / (50 / speed())));
-  typing = setInterval(() => {
+  const timerId = setInterval(() => {
     node.textContent = text.slice(0, (n += each));
-    if (n >= text.length) clearInterval(typing);
+    if (n >= text.length) clearInterval(timerId);
   }, 30);
+  typing.set(key, timerId);
 }
 
 function sandbox(d) {
@@ -152,8 +238,14 @@ function results(d) {
       .map(([k, h]) => [k, num(h.mean_difference), ci(h.ci95), String(h.n ?? "N/A"), String(h.verdict ?? "N/A")])));
   $("#leads").replaceChildren(...(d.leads.length ? d.leads.map((l) => el("li", {}, `unconfirmed bug lead: ${l.file} (${l.status})`))
     : [el("li", {}, "No unconfirmed bug leads recorded.")]));
-  $("#cursor").style.opacity = 0;
-  $("#p-results").scrollIntoView({ behavior: still ? "auto" : "smooth" });
+  if (!agent) {
+    $("#cursor").style.opacity = 0;
+    $("#p-results").scrollIntoView({ behavior: still ? "auto" : "smooth" });
+    return;
+  }
+  ["#curves-out", "#arms-out", "#hyp", "#leads"].forEach((id, i) => {
+    tour.push(setTimeout(() => camera(id.slice(1), $(id)), i * 2200 / speed()));
+  });
 }
 
 // kind -> [demo milliseconds (under 2s of stillness), render(event) -> narration]
@@ -193,36 +285,34 @@ const SCENES = {
   generate: [1900, (e) => {
     camera("p-test");
     type($("#test"), e.data.code ?? "The test source for this round cannot be identified from the saved files.");
-    return "The model writes a pytest test for that region.";
+    return e.arm === "coverup" ? "Round of an imported CoverUp test." : "The model writes a pytest test for that region.";
   }],
   validate: [1900, (e) => {
     sandbox(e.data);
     camera("p-sandbox");
     return e.data.outcome === "accepted" ? "The test passes on the original code every time, so it is accepted." : `Test not accepted: ${e.data.reason}`;
   }],
-  score: [1900, (e) => {
-    const first = mutants.find((m) => m.id === e.data.new[0]);
-    if (first) showRegion(first.region, first.line);
+  score: [2400, (e) => {
     kill(e.data.killed);
-    camera("p-code", first ? $("#code .target") ?? $("#feedback") : $("#feedback"));
-    $("#mutant-note").textContent = first ? `Killed: ${first.operator} at ${first.file}:${first.line}` : "";
+    camera("p-code", broke(e.data.new, e.data.breaks) ?? $("#feedback"));
     return `${e.data.killed.length} feedback mutant(s) killed after this round, ${e.data.new.length} newly shown.`;
   }],
   reward: [1200, (e) => { camera("p-policy"); return `Reward ${num(e.data.reward)} for the "${e.data.category}" choice.`; }],
   policy: [1500, (e) => { ucb(e.data); camera("p-policy"); return "The policy updates its scores and goes round the loop again."; }],
   heldout: [1900, (e) => {
     for (const li of document.querySelectorAll("#held li")) li.className = e.data.killed.includes(li.dataset.id) ? "killed" : "";
-    camera("p-code", $("#held"));
+    camera("p-code", broke(e.data.killed, e.data.breaks) ?? $("#held"));
     return `Seal opened for "${e.arm}": ${e.data.killed.length} of ${e.data.total} held-out mutants killed.`;
   }],
   arm_done: [800, (e) => `Arm "${e.arm}" finished.`],
   failed: [1900, (e) => `Run stopped: ${e.data.type}: ${e.data.message}`],
-  report: [1900, (e) => { results(e.data); return "Report written: compare the arms below."; }],
+  report: [9000, (e) => { results(e.data); return "Report written: compare the arms below."; }],
 };
 
 /* ---------- player ---------- */
 let events = [], cursor = 0, playing = false, timer = 0, stream = null, lastEvent = 0, goodRun = null, bar = null, emergency = [];
-const narrate = (t) => { $("#narration").textContent = t; };
+const narrate = (t) => { $("#narration").textContent = t; $("#say").textContent = t; };
+let tour = []; // pending agent-view moves
 
 function wanted(e) {
   const [seed, arm] = $("#focus").value.split("|");
@@ -237,6 +327,8 @@ function next() {
   const e = events[cursor++];
   const [base, render] = SCENES[e.kind];
   light(e.stage);
+  acting = `${e.arm ?? "helia"} · reading ${e.source}`;
+  if (agent) log(`read ${e.source} · ${e.kind}`);
   narrate(render(e));
   const ms = base / speed();
   bar?.kill();
@@ -264,13 +356,17 @@ function stop() { playing = false; waiting = false; clearTimeout(timer); bar?.pa
 
 function rewind() {
   stop();
+  tour.forEach(clearTimeout);
+  tour = [];
   cursor = 0;
   regions = [];
   mutants = [];
   widths.clear();
-  clearInterval(typing);
+  stopTyping();
+  here = "index";
   $("#p-results").hidden = true;
-  for (const id of ["#code", "#test", "#life", "#ucb", "#priorities", "#feedback", "#held", "#limits", "#where", "#mutant-note"]) $(id).replaceChildren();
+  for (const id of ["#code", "#test", "#life", "#ucb", "#priorities", "#feedback", "#held", "#limits", "#where", "#mutant-note", "#break"]) $(id).replaceChildren();
+  $("#break").hidden = true;
 }
 
 function focusOptions() {
@@ -280,7 +376,7 @@ function focusOptions() {
   const arm = info.arms.includes("guided") ? "guided" : info.arms[0];
   $("#focus").replaceChildren(...info.seeds.flatMap((s) => info.arms.map((a) => el("option", { value: `${s}|${a}` }, `${a}, seed ${s}`))),
     el("option", { value: "|all" }, "everything"));
-  $("#focus").value = [...$("#focus").options].some((o) => o.value === kept) ? kept : `${info.seeds[0]}|${arm}`;
+  $("#focus").value = agent ? "|all" : [...$("#focus").options].some((o) => o.value === kept) ? kept : `${info.seeds[0]}|${arm}`;
 }
 
 function start() {
@@ -331,38 +427,115 @@ function offer(why) {
   $("#offer").hidden = false;
 }
 
+function follow(id) {
+  use([]);
+  const source = new EventSource(`api/live?run=${encodeURIComponent(id)}`);
+  const received = [];
+  events = received;
+  stream = source;
+  lastEvent = performance.now();
+  $("#source").textContent = "Source: Live";
+  source.addEventListener("step", (message) => {
+    lastEvent = performance.now();
+    $("#offer").hidden = true;
+    received.push(JSON.parse(message.data));
+    if (received.at(-1).kind === "run") focusOptions();
+  });
+  source.addEventListener("exit", (message) => {
+    const { code } = JSON.parse(message.data);
+    source.close();
+    if (stream === source) stream = null; // what arrived keeps playing
+    if (!received.length) narrate("The run ended without producing any events.");
+    if (code !== 0) offer(`The live run stopped early (exit code ${code}).`);
+    else if (received.some((e) => e.kind === "report")) goodRun = received;
+  });
+  source.onerror = () => { source.close(); if (stream === source) stream = null; offer("Lost the live connection."); };
+  play();
+}
+
 async function goLive() {
   try {
     const { run: id } = await fetchJson("api/start", { method: "POST", headers: { "X-Helia": "1", "Content-Type": "application/json" }, body: JSON.stringify({ config: $("#configs").value }) });
-    use([]);
-    const source = new EventSource(`api/live?run=${id}`);
-    const received = [];
-    events = received;
-    stream = source;
-    lastEvent = performance.now();
-    $("#source").textContent = "Source: Live";
-    source.addEventListener("step", (message) => {
-      lastEvent = performance.now();
-      $("#offer").hidden = true;
-      received.push(JSON.parse(message.data));
-      if (received.at(-1).kind === "run") focusOptions();
-    });
-    source.addEventListener("exit", (message) => {
-      const { code } = JSON.parse(message.data);
-      source.close();
-      if (stream === source) stream = null; // what arrived keeps playing
-      if (!received.length) narrate("The run ended without producing any events.");
-      if (code !== 0) offer(`The live run stopped early (exit code ${code}).`);
-      else if (received.some((e) => e.kind === "report")) goodRun = received;
-    });
-    source.onerror = () => { source.close(); if (stream === source) stream = null; offer("Lost the live connection."); };
-    play();
+    follow(id);
   } catch (error) { offer(`Could not start a live run: ${error.message}.`); }
+}
+
+/* ---------- agent view ---------- */
+const wait = (ms) => new Promise((done) => setTimeout(done, still ? 0 : ms));
+
+/** The cursor visibly operates a real control on the page. */
+async function press(selector, label) {
+  const node = $(selector), box = node.getBoundingClientRect();
+  $("#cursor span").textContent = label;
+  log(`click ${label}`);
+  gsap.to("#cursor", { opacity: 1, x: box.left + box.width / 2, y: box.top + box.height / 2, duration: still ? 0 : 0.7, ease: "power2.inOut", overwrite: true });
+  await wait(750);
+  node.classList.add("aim");
+  ripple(0);
+  await wait(400);
+  node.classList.remove("aim");
+}
+
+let flowHome = null, session = 0;
+async function agentView() {
+  const mine = ++session, gone = () => !agent || mine !== session;
+  const id = $("#runs").value, active = $("#runs").selectedOptions[0]?.textContent.includes("RUNNING NOW");
+  closeStream();
+  rewind();
+  scrollTo(0, 0);
+  agent = true;
+  $("#log").replaceChildren();
+  document.body.classList.add("agent");
+  $("#hud").hidden = false;
+  narrate("The agent is taking control of the window.");
+  await press("#runs", `select run ${id}`);
+  if (gone()) return;
+  await press(active ? "#watch" : "#load", active ? "Watch" : "Load Run");
+  if (gone()) return;
+  let list = null;
+  if (!active) {
+    try {
+      list = await fetchJson(`api/timeline?run=${encodeURIComponent(id)}`);
+      if (!list.length) throw new Error("empty");
+    } catch {
+      list = emergency;
+      log("run unreadable · using the bundled emergency replay");
+    }
+    if (gone()) return;
+  }
+  // The pipeline graph stays on screen while the camera moves over the page below it.
+  flowHome = $(".flow").nextSibling;
+  $("#rail").append($(".flow"));
+  $("#rail").hidden = false;
+  if (active) { follow(id); } else { use(list); }
+  $("#focus").value = "|all"; // the entire run, every seed and arm
+  if (!active) start();
+}
+
+function leaveAgent() {
+  if (!agent) return;
+  agent = false;
+  stop();
+  tour.forEach(clearTimeout);
+  document.body.classList.remove("agent");
+  $("#hud").hidden = true;
+  $("#rail").hidden = true;
+  if (flowHome) flowHome.parentNode.insertBefore($("#rail .flow"), flowHome);
+  flowHome = null;
+  gsap.killTweensOf("main");
+  gsap.set("main", { clearProps: "transform" });
+  gsap.set("#cursor", { opacity: 0 });
+  $("#pause").textContent = "Resume";
 }
 
 async function boot() {
   graph();
   $("#load").addEventListener("click", () => load($("#runs").value, false));
+  $("#watch").addEventListener("click", () => follow($("#runs").value));
+  $("#agent").addEventListener("click", agentView);
+  $("#agent-exit").addEventListener("click", leaveAgent);
+  $("#agent-pause").addEventListener("click", () => { if (playing) { stop(); } else { play(); } $("#agent-pause").textContent = playing ? "Pause" : "Resume"; });
+  addEventListener("keydown", (e) => { if (e.key === "Escape") leaveAgent(); });
   $("#replay").addEventListener("click", () => { closeStream(); if (events.length) start(); else load($("#runs").value, true); });
   $("#step").addEventListener("click", () => { stop(); next(); });
   $("#pause").addEventListener("click", () => { if (playing) { stop(); $("#pause").textContent = "Resume"; } else play(); });
@@ -375,13 +548,18 @@ async function boot() {
   // Fetched up front so it still works if the server dies mid-demo.
   emergency = await fetchJson("emergency.json").catch(() => []);
   const { runs, configs } = await fetchJson("api/runs");
-  $("#runs").replaceChildren(...runs.map((r) => el("option", { value: r.id }, `${r.id} · ${r.backend} · ${r.status}`)));
+  $("#runs").replaceChildren(...runs.map((r) => el("option", { value: r.id }, `${r.id} · ${r.backend} · ${r.active ? "RUNNING NOW" : r.status}`)));
   $("#configs").replaceChildren(...configs.map((c) => el("option", { value: c }, c)));
   if (configs.includes("demo.yaml")) $("#configs").value = "demo.yaml";
   const best = runs.find((r) => r.status === "complete");
+  const active = runs.find((r) => r.active);
   if (best) {
     $("#runs").value = best.id;
     goodRun = await fetchJson(`api/timeline?run=${best.id}`).catch(() => null);
+  }
+  if (active) {
+    $("#runs").value = active.id;
+    narrate(`${active.id} is running now. Press Agent view to follow it.`);
   }
 }
 boot().catch((error) => narrate(`Server unavailable (${error.message}). Press Emergency replay.`));

@@ -1,9 +1,11 @@
 import json
+import os
 import threading
 import urllib.error
 import urllib.request
 
-from helia_dashboard.showcase import Showcase
+from helia.io import tree_hash
+from helia_dashboard.showcase import Showcase, running
 from helia_dashboard.timeline import timeline
 
 
@@ -57,3 +59,26 @@ def test_server_refuses_foreign_requests_and_unknown_names(tmp_path):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_real_diff_failure_and_external_run(tmp_path):
+    repo, run = tmp_path / "repo", tmp_path / "run"
+    repo.mkdir()
+    (repo / "toy.py").write_text("def f(a):\n    return a > 0\n", encoding="utf-8")
+    mutant = {"id": "m1", "file": "toy.py", "line": 2, "occurrence": 0, "split": "heldout",
+              "operator": "core/ReplaceComparisonOperator_Gt_GtE", "operator_args": {}}
+    _write(run / "manifest.json", {"status": "running", "target_hash": tree_hash(repo), "config": {
+        "repo": str(repo), "seeds": [0], "arms": ["repo"]}})
+    _write(run / "seed-0/mutants.json", [mutant, {**mutant, "id": "m2", "line": 1}])
+    _write(run / "seed-0/repo/heldout-results.json", [
+        {"mutant_id": "m1", "outcome": "assert_fail", "failures": [
+            {"phase": "call", "nodeid": "t.py::test_f", "type": "AssertionError", "message": "no"}]}])
+    events = {e["kind"]: e["data"] for e in timeline(run)}
+    first, second = events["mutants"]["mutants"]
+    assert first["diff"] == {"before": "    return a > 0", "after": "    return a >= 0"}
+    assert second["diff"] is None  # the rebuilt change is not on the recorded line
+    assert events["heldout"]["breaks"]["m1"]["nodeid"] == "t.py::test_f"
+
+    assert not running(run)  # no lock: nobody owns it
+    _write(run / ".lock", {"pid": os.getpid()})
+    assert running(run)

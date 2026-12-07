@@ -20,11 +20,22 @@ from urllib.parse import parse_qs, urlsplit
 
 import yaml
 
+from helia.locking import process_dead
 from helia_dashboard.__main__ import STATIC, Handler
 from helia_dashboard.timeline import timeline
 
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 UNREADABLE = (OSError, ValueError, TypeError, KeyError, AttributeError)
+
+
+def running(directory: Path) -> bool:
+    """True while a run started elsewhere (e.g. from a terminal) still has a live owner."""
+    try:
+        manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+        owner = json.loads((directory / ".lock").read_text(encoding="utf-8"))
+        return manifest["status"] == "running" and not process_dead(owner["pid"])
+    except UNREADABLE:
+        return False
 
 
 class Showcase(ThreadingHTTPServer):
@@ -47,7 +58,7 @@ class Showcase(ThreadingHTTPServer):
             try:
                 m = json.loads(path.read_text(encoding="utf-8"))
                 out.append({"id": path.parent.name, "backend": m["config"].get("backend"),
-                            "status": m.get("status")})
+                            "status": m.get("status"), "active": running(path.parent)})
             except UNREADABLE:
                 continue
         return out
@@ -136,7 +147,8 @@ class ShowcaseHandler(Handler):
         sent: set[str] = set()
         try:
             while True:
-                code = process.poll() if process else 0  # poll before reading: no lost tail
+                # Checked before reading, so the last files are never lost.
+                code = process.poll() if process else (None if running(directory) else 0)
                 try:
                     events = timeline(directory) if directory.is_dir() else []
                 except UNREADABLE:
@@ -146,6 +158,8 @@ class ShowcaseHandler(Handler):
                         sent.add(event["id"])
                         self._send("step", event)
                 if code is not None:
+                    if not process and any(e["kind"] == "failed" for e in events):
+                        code = 1
                     self._send("exit", {"code": code})
                     return
                 self.wfile.write(b": alive\n\n")

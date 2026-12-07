@@ -4,12 +4,69 @@ Replay calls this once on a finished run; live calls it repeatedly on a growing 
 forwards ids it has not sent. Order follows helia.controller, never file times.
 """
 
+import functools
 import re
 from pathlib import Path
 
+from helia.io import tree_hash
 from helia_dashboard.data import RECORDED, Reader, build, killed
 
 PILOT = "pilot run, not the full experiment"
+
+
+@functools.lru_cache(maxsize=4)
+def _unchanged(repo: str, target_hash: str) -> bool:
+    # shortcut: checked once per process; restart the server if the checkout is edited.
+    return Path(repo).is_dir() and tree_hash(Path(repo)) == target_hash
+
+
+@functools.lru_cache(maxsize=512)
+def _mutate(repo: str, file: str, operator: str, occurrence: int, args: tuple, line: int):
+    """Redo one Cosmic Ray mutation in memory, as the sandbox did; None unless it matches."""
+    try:
+        from cosmic_ray.mutating import mutate_code
+        from cosmic_ray.plugins import get_operator
+
+        root = Path(repo).resolve()
+        path = (root / file).resolve()
+        if not path.is_relative_to(root):
+            return None
+        source = path.read_text(encoding="utf-8")
+        changed = mutate_code(source, get_operator(operator)(**dict(args)), occurrence)
+    except Exception:  # plugin code: any failure just means there is no diff to show
+        return None
+    if changed is None:
+        return None
+    before, after = source.splitlines(), changed.splitlines()
+    differs = [i for i, (a, b) in enumerate(zip(before, after, strict=False)) if a != b]
+    if len(before) != len(after) or differs != [line - 1]:
+        return None
+    return {"before": before[line - 1], "after": after[line - 1]}
+
+
+def _diff(manifest: dict, mutant: dict) -> dict | None:
+    repo = str((manifest.get("config") or {}).get("repo") or "")
+    if str(mutant.get("operator")).startswith("fake/"):
+        return None
+    if not repo or not _unchanged(repo, str(manifest.get("target_hash"))):
+        return None
+    try:
+        args = tuple(sorted((mutant.get("operator_args") or {}).items()))
+        return _mutate(repo, str(mutant["file"]), str(mutant["operator"]),
+                       mutant["occurrence"], args, mutant["line"])
+    except (KeyError, TypeError, AttributeError):
+        return None
+
+
+def _breaks(results: list, ids: set) -> dict:
+    """The recorded test failure that killed each mutant in ids."""
+    out = {}
+    for r in results:
+        failures = r.get("failures") or []
+        if str(r.get("mutant_id")) in ids and failures and isinstance(failures[0], dict):
+            out[str(r["mutant_id"])] = {
+                k: str(failures[0].get(k))[:300] for k in ("nodeid", "type", "message")}
+    return out
 
 
 def _code(reader: Reader, config: dict, base: str, rounds: int) -> list:
@@ -84,7 +141,8 @@ def _arm(reader: Reader, config: dict, seed, arm: str, add) -> None:
         if results is not None:
             now = {str(r.get("mutant_id")) for r in results if killed(r)}
             add("score", "score", source,
-                {"killed": sorted(now), "new": sorted(now - dead)}, **step)
+                {"killed": sorted(now), "new": sorted(now - dead),
+                 "breaks": _breaks(results, now - dead)}, **step)
             dead = now
         if choice and "reward" in choice:
             category = str(choice.get("category"))
@@ -96,9 +154,9 @@ def _arm(reader: Reader, config: dict, seed, arm: str, add) -> None:
                 {"counts": dict(counts), "rewards": dict(rewards)}, **step)
     held = reader.expect(f"{base}/heldout-results.json", list, required=False)
     if held is not None:
+        ids = {str(r.get("mutant_id")) for r in held if killed(r)}
         add("heldout", "heldout", f"{base}/heldout-results.json", {
-            "killed": sorted(str(r.get("mutant_id")) for r in held if killed(r)),
-            "total": len(held)}, **where)
+            "killed": sorted(ids), "total": len(held), "breaks": _breaks(held, ids)}, **where)
     done = reader.expect(f"{base}/complete.json", dict, required=False)
     if done:
         add("arm_done", "heldout", f"{base}/complete.json", {"final": done.get("final")}, **where)
@@ -138,7 +196,8 @@ def timeline(run_dir: Path) -> list[dict]:
         if mutants is None:
             continue
         add("mutants", "split", f"seed-{seed}/mutants.json", {"mutants": [
-            {k: m.get(k) for k in ("id", "file", "line", "operator", "region", "split")}
+            {**{k: m.get(k) for k in ("id", "file", "line", "operator", "region", "split")},
+             "diff": _diff(manifest, m)}
             for m in mutants if isinstance(m, dict)]}, seed=seed)
         for arm in arms:
             _arm(reader, config, seed, str(arm), add)

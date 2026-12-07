@@ -24,7 +24,10 @@ uv run python -m helia_dashboard.showcase --runs <dir> --configs <dir>
 uv run python -m helia_dashboard.showcase --bundle runs/<run-id>   # refresh emergency.json
 ```
 
-Load Run, then Replay or Step. Go Live starts `helia run <config>` into a new `live-*` run
+**Agent view** hands the window to a scripted cursor that loads the selected run and plays all of
+it, zooming into each step (Esc exits). Otherwise: Load Run, then Replay or Step. To watch a real
+run, start it in a terminal (`helia run <config> --live`), reload the page and press Agent view or
+Watch; the page only reads. Go Live starts `helia run <config>` into a new `live-*` run
 folder. It never passes `--live` and drops every `*_API_KEY`, so it makes no paid calls.
 The pipeline itself writes that run and its cache; the showcase only reads.
 
@@ -32,8 +35,8 @@ Events (`timeline.py`): `{id, kind, stage, seed, arm, round, data, source, tag}`
 `run, index, mutants, [arm_started, [select, generate, validate, score, reward, policy]*,
 heldout, arm_done]*, failed?, report`.
 
-Limits: a round appears only once Helia has finished writing it; mutation diffs and uncovered
-lines are not recorded; test source comes from the response cache and is omitted when the round
+Limits: a round appears only once Helia has finished writing it; a mutated line is rebuilt with
+Cosmic Ray only while the target code matches the run's hash; uncovered lines are not shown; test source comes from the response cache and is omitted when the round
 cannot be identified; there is no sensitivity scene; `file://` is not supported.
 
 ## Why it is outside `src/helia`
