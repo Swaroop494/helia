@@ -13,7 +13,7 @@ jobs:
       - run: uv sync --frozen --extra dev --python 3.12
       - run: uv run ruff check .
       - run: uv run mypy src contracts
-      - run: uv run pytest -q
+      - run: uv run pytest -q --cov=helia --cov=contracts --cov-fail-under=75
       - run: uv run helia run configs/demo.yaml
       - run: docker build -f docker/Dockerfile -t helia-runner:ci -t helia-runner:local .
       - run: uv run pytest -q tests/test_docker_integration.py

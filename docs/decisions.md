@@ -48,3 +48,5 @@
 - CoverUp (2026-12-05): Bundles are packaged from a manual, operator-capped run (see `docs/phase3-generators.md`); decision A1 (no automatic launcher) stands.
 
 - Target extras (2026-12-05): The runner image installs tabulate's optional numpy (<2, for the pinned tests' dtype aliases), pandas and wcwidth through the `targets` extra in `requirements.lock`. tabulate now skips 1 test instead of 37, so mutants on those paths are reachable by every arm. All three targets re-qualified locally (3 runs each; tabulate ~18 s).
+
+- Hardening (2026-12-07): MIT licence. Line-length lint stays off to avoid reformatting the repository. The implementation hash covers `src/helia`, `contracts` and the lock file (installed versions without one). Campaign configs set `replay_only: false`; the key, `--live`, a clean tag and the caps still gate spend.

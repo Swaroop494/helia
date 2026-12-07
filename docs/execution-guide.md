@@ -64,8 +64,8 @@ uv run helia doctor
 Expected results from the 2026-12-06 check:
 
 - ruff: `All checks passed!`
-- mypy: `Success: no issues found in 30 source files`
-- pytest: `76 passed, 1 skipped`. The skip is the Docker integration test, which needs an image
+- mypy: `Success: no issues found in 31 source files`
+- pytest: `77 passed, 1 skipped`. The skip is the Docker integration test, which needs an image
   (Stage 4).
 - `helia doctor` prints JSON. `"ready": true` means the Docker engine answered, all Python
   dependencies import, and disk space is sufficient. `"api_key_set": false` is expected until
@@ -354,8 +354,8 @@ A live model call needs three conditions, all true at once:
 
 The key and flag alone are not enough. The controller computes replay mode as
 `replay_only or (docker and not live)`, so `replay_only: true` replays from the cache even with
-`--live`. The pilot config sets `replay_only: false`. The three campaign configs currently set
-`replay_only: true`; see Stage 10. Without `--live`, a Docker-backed run replays only and fails with
+`--live`. The pilot config sets `replay_only: false`. The three campaign configs
+also set `replay_only: false`. Without `--live`, a Docker-backed run replays only and fails with
 `Replay cache miss` if an entry is absent. If the key is missing, `AnthropicProvider.complete` raises
 `Paid requests require --live and ANTHROPIC_API_KEY`.
 
@@ -419,16 +419,9 @@ each tuple and the other arms are unaffected.
 
 Live experiment configs set `require_tag: true`, so a live run starts only from a tagged, clean state:
 
-1. Decide the Phase 5 items in the [remaining-work table](implementation-status.md#remaining-work-and-phase-mapping-2026-12-06). Steps 17 and 18 change
-   `src/`, which changes the implementation hash.
-2. **Decide the campaign's `replay_only` value.** The three campaign configs
-   (`configs/experiment.yaml`, `experiment-toolz.yaml`, `experiment-tabulate.yaml`) set
-   `replay_only: true`, which blocks live generation even with `--live` (Stage 7). Setting it to
-   `false` is a spend-enabling change, so it needs owner approval. It also changes the config and
-   therefore run identity, so make it before tagging and before any campaign run. Check the result with
-   `uv run helia estimate configs/experiment-toolz.yaml`: `api_spend_cap_usd` is `0` while
-   `replay_only` is true, and it should show the cap once the value is `false`.
-3. Confirm the Helia tree and each target are clean (the `replay_only` change in step 2 must already be committed):
+1. Phase 5 hardening has landed, so freeze after the pilot and after merging it.
+2. Check the caps. `helia experiment` caps each repository, arm and seed tuple separately, so the campaign worst case is about $378; the `api_spend_cap_usd` printed by `estimate` is the cap for one `helia run`.
+3. Confirm the Helia tree and each target are clean:
 
    ```sh
    git status --porcelain                                     # must print nothing
@@ -456,6 +449,10 @@ campaign runs cannot.
 ```sh
 uv run helia experiment configs/experiment.yaml configs/experiment-toolz.yaml configs/experiment-tabulate.yaml --live
 ```
+
+**Use `helia experiment` for campaign configs, never `helia run`.** A plain `run` shares one $5
+`run_budget_usd` across all 50 arm-seed runs, so later arms hit the cap and are still marked
+complete with little or no generation.
 
 What happens:
 
@@ -553,8 +550,7 @@ environment.
 | `Resume refused: runner image changed` | Image was rebuilt with a different ID | Rebuild to the same image, or start a new run |
 | `Experiments require a clean tagged Helia checkout and clean pinned target` | `require_tag` is true and HEAD is untagged or dirty | Stage 10. Pilot configs set `require_tag: false`. |
 | `Paid requests require --live and ANTHROPIC_API_KEY` | Live call without the flag or key | Stage 7 |
-| `Replay cache miss: ...` | A run is replaying and needs a response that was never cached. This happens without `--live`, or with `--live` when the config has `replay_only: true`. | Without `--live`, add it with the key. With `--live`, set `replay_only: false` in the config (owner approval; Stage 10). |
-| Live campaign replays and spends nothing (`api_spend_cap_usd: 0` in `estimate`) | `replay_only: true` in the config | Same as above: Stage 10 step 2 |
+| `Replay cache miss: ...` | A run is replaying and needs a response that was never cached. This happens without `--live`, or with `--live` when the config has `replay_only: true`. | Without `--live`, add it with the key. With `--live`, set `replay_only: false` in the config |
 | `Run is locked; owner not verified dead` | Another process holds the run lock, or a crash left a lock whose owner cannot be verified | Confirm no Helia process is running. Helia reclaims only locks whose owner it can verify as dead on the same host. Otherwise investigate manually. |
 | `Lock acquisition in progress or interrupted` | A previous acquisition did not finish | Wait for the other process; if none is running, investigate the lock file before removing it |
 | `run_id must be a single directory name` | `--run-id` contains a path | Use a plain name |

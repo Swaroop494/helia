@@ -20,14 +20,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def mutant(n=0, **updates):
-    data = dict(
-        id=str(n),
-        file=f"module{n % 3}.py",
-        line=1,
-        region=f"r{n % 6}",
-        operator="test",
-        occurrence=n,
-    )
+    data = {
+        "id": str(n),
+        "file": f"module{n % 3}.py",
+        "line": 1,
+        "region": f"r{n % 6}",
+        "operator": "test",
+        "occurrence": n,
+    }
     data.update(updates)
     return Mutant(**data)
 
@@ -185,7 +185,7 @@ def test_policy_learns_and_explores():
     policy = Policy(1, exploration=0)
     regions = [Region(id="r", file="x.py", name="f", line=1, end_line=2, source="")]
     for _ in range(100):
-        r, c = policy.choose(regions, result(), [])
+        _r, c = policy.choose(regions, result(), [])
         policy.update(c, 10 if c == "boundary" else 0)
     assert policy.counts["boundary"] > 80
     assert all(n > 0 for n in policy.counts.values())
