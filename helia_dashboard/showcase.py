@@ -6,6 +6,7 @@ Never passes --live to helia, and removes API keys from the child: no paid calls
 import argparse
 import contextlib
 import functools
+import itertools
 import json
 import os
 import re
@@ -77,8 +78,26 @@ def ordered(events: list[dict]) -> list[dict]:
     return sorted(events, key=key)
 
 
+def arrived(directory: Path) -> list[dict]:
+    """Everything saved so far, in pipeline order."""
+    # The run moves on while its files are read, so one reading can hold an event but miss an earlier
+    # one. The next reading has both: what two readings agree on, up to the first difference, is safe.
+    try:
+        first, second = (ordered(timeline(directory) + steps(directory)) for _ in range(2))
+    except UNREADABLE:
+        return []  # a file caught mid-write; the next poll gets it
+    same = itertools.takewhile(lambda pair: pair[0]["id"] == pair[1]["id"], zip(first, second, strict=False))
+    return [event for event, _ in same]
+
+
+def past(now: list[dict]) -> set[str]:
+    """Steps of rounds already over. Someone joining late sees those rounds from their results."""
+    return {e["id"] for e in now if any(e[k] != now[-1][k] for k in ("seed", "arm", "round"))}
+
+
 class Showcase(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 64  # the default of 5 refuses connections when several files load at once
     # Windows lets a second server share a busy port, so an old one keeps answering. Refuse.
     allow_reuse_address = sys.platform != "win32"
 
@@ -187,17 +206,14 @@ class ShowcaseHandler(Handler):
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
         sent: set[str] = set()
-        if not process and running(directory):  # joining late: skip the old step signals
-            sent.update(e["id"] for e in steps(directory)[:-1])
+        if not process and running(directory):
+            sent = past(steps(directory))
         try:
             while True:
                 # Checked before reading, so the last files are never lost.
                 code = process.poll() if process else (None if running(directory) else 0)
-                try:
-                    events = timeline(directory) if directory.is_dir() else []
-                except UNREADABLE:
-                    events = []  # a file caught mid-write; the next poll gets it
-                for event in ordered(events + steps(directory)):
+                events = arrived(directory)
+                for event in events:
                     if event["id"] not in sent:
                         sent.add(event["id"])
                         self._send("step", event)

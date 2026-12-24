@@ -285,6 +285,13 @@ uv run helia run configs/demo.yaml
 The last command prints a run directory such as `runs/<run-id>`. Open `report.md` in that folder.
 It begins with `SYNTHETIC DEMO - NOT RESEARCH EVIDENCE`.
 
+To see a saved run in the browser, including a step-by-step replay, start the
+[dashboard](helia_dashboard/README.md):
+
+```sh
+uv run python -m helia_dashboard --open
+```
+
 For the complete walkthrough, including Docker, target qualification, the pilot, the campaign
 and aggregation, read the **[execution guide](docs/execution-guide.md)**.
 
@@ -596,7 +603,7 @@ The remaining work, mapped to phases and audit steps, is in its
   very large controller memory are not hard-bounded.
 - **Scale.** Fresh containers per job trade speed for isolation. Warm containers and in-job parallelism
   are not implemented.
-- **Optional extensions.** Pynguin, mini-swe-agent, TestGenEval, Q-learning and a web dashboard are not implemented.
+- **Optional extensions.** Pynguin, mini-swe-agent, TestGenEval and Q-learning are not implemented.
 
 ## Repository layout
 
@@ -606,7 +613,8 @@ configs/       demo, pilot, experiment, per-target and historical configs
 contracts/     versioned data models and generated JSON Schemas
 docker/        runner image definition
 docs/          specifications, runbooks, decisions, audit and verification records
-examples/toy/  tiny example repository used by the demo configuration
+examples/      toy (synthetic demo) and grades (live demo) example repositories
+helia_dashboard/  local web dashboard and step-by-step replay of saved runs
 scripts/       target preparation, audit, qualification and historical scripts
 src/helia/     the package (see Architecture)
 targets/       pinned target lock file, static audit, history fixture; checkouts are created locally

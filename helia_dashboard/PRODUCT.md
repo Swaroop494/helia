@@ -26,7 +26,7 @@ RECORDED, MISSING or PRESENTATION-ONLY. Synthetic runs carry a warning on every 
 
 ## Evidence on Hand
 
-Only synthetic demo runs exist. There are no research results, and none may be implied.
+Synthetic demo runs and one-seed smoke runs exist. There are no research results, and none may be implied.
 
 ## Accessibility & Inclusion
 

@@ -77,13 +77,14 @@ function frame(panel, target) {
   };
   const left = origin.left - x0, top = origin.top - y0;
   const p = local(panel), t = local(target), free = innerHeight * 0.56;
+  const board = panel.querySelector("#board"), b = board && local(board);
   const scale = Math.max(0.6, Math.min(innerWidth * 0.92 / p.w, free / Math.min(p.h, free), 1.8));
   const x = innerWidth / 2 - left - (p.x + p.w / 2) * scale;
-  // Centre the panel if it fits, otherwise centre what the agent is pointing at.
-  const middle = p.h * scale <= free ? p.y + p.h / 2 : t.y + Math.min(t.h, free / scale) / 2;
+  // Centre the panel if it fits, otherwise its code and squares together, or what the agent is pointing at.
+  const middle = p.h * scale <= free ? p.y + p.h / 2 : b ? b.y + b.h / 2 : t.y + Math.min(t.h, free / scale) / 2;
   const y = innerHeight * 0.52 - top - middle * scale;
   gsap.to(main, { x, y, scale, duration: still ? 0 : 0.6, ease: "power3.inOut", overwrite: true });
-  return [left + x + (t.x + Math.min(70, t.w / 2)) * scale, top + y + t.y * scale];
+  return [left + x + (t.x + Math.min(130, t.w / 2)) * scale, top + y + t.y * scale]; // clear of the captions
 }
 
 /** Ghost cursor glides to the target, labels what it is reading, and clicks it. */
@@ -94,8 +95,6 @@ function camera(panel, target) {
   if (target) target.classList.add("aim");
   let x, y;
   if (agent) {
-    const pre = node.closest("pre");
-    if (pre && pre !== node) pre.scrollTop = node.offsetTop - pre.offsetTop - pre.clientHeight / 2;
     [x, y] = frame($(`#${panel}`), node);
     log(`move → ${panel.replace("p-", "")} · click`);
   } else {
@@ -111,7 +110,7 @@ function camera(panel, target) {
 }
 
 /** Show a region; for a mutant, its line struck through with the mutated line typed under it. */
-function showRegion(id, mutant) {
+function showRegion(id, mutant, instant = false) {
   const region = regions.find((r) => r.id === id) ?? regions[0];
   if (!region) return null;
   $("#break").hidden = true;
@@ -123,17 +122,19 @@ function showRegion(id, mutant) {
     const line = `${text}${planted ? `   ◆ ${planted} mutant(s)` : ""}`;
     if (n !== mutant?.line) return [row(null, n, " ", line)];
     if (!mutant.diff) return [row("target", n, " ", line)];
-    const after = row("target", n, "+", "");
-    type(after, `${String(n).padStart(4)} + ${mutant.diff.after}`);
+    const after = row("target", n, "+", instant ? mutant.diff.after : "");
+    if (!instant) type(after, `${String(n).padStart(4)} + ${mutant.diff.after}`);
     return [row("was", n, "-", mutant.diff.before), after];
   }));
-  return $("#code .target") ?? $("#code");
+  const pre = $("#code"), changed = $("#code .target");
+  pre.scrollTop = changed ? changed.offsetTop - pre.clientHeight / 2 : 0;
+  return changed ?? pre;
 }
 
-/** The first of these mutants with a recorded failure: its changed code and the failing test. */
+/** One of these mutants with a recorded failure, by a generated test if any: its changed code and the failing test. */
 function broke(ids, breaks = {}) {
   const found = ids.map((id) => mutants.find((m) => m.id === id)).filter(Boolean);
-  const m = found.find((x) => x.diff && breaks[x.id]) ?? found.find((x) => breaks[x.id]) ?? found[0];
+  const m = found.find((x) => x.diff && breaks[x.id]?.nodeid.includes("test_helia_")) ?? found.find((x) => x.diff && breaks[x.id]) ?? found.find((x) => breaks[x.id]) ?? found[0];
   $("#mutant-note").textContent = m ? `Killed: ${m.operator} at ${m.file}:${m.line}` : "";
   if (!m) return null;
   const line = showRegion(m.region, m);
@@ -170,6 +171,12 @@ function meters(box, rows) {
   }));
 }
 
+function priorities(all) {
+  const ranked = Object.entries(all).sort((a, b) => b[1] - a[1]);
+  meters("#priorities", ranked.slice(0, 8).map(([k, v]) => [k, v, num(v)]));
+  if (ranked.length > 8) $("#priorities").append(el("p", { class: "fine" }, `Highest 8 of ${ranked.length} regions.`));
+}
+
 function ucb({ counts, rewards }) {
   const n = Object.values(counts).reduce((a, b) => a + b, 0);
   // Same formula as helia.policy.Policy.choose.
@@ -192,12 +199,15 @@ function type(node, text) {
   typing.set(key, timerId);
 }
 
-function sandbox(d) {
-  const docker = run.backend === "docker";
+function limits() {
   // Flags mirror helia.executor.DockerExecutor.
-  $("#limits").replaceChildren(...(docker ? ["non-root (65534)", "network: none", "read-only root", "memory limit", "1 CPU", "128 pids"]
+  $("#limits").replaceChildren(...(run.backend === "docker" ? ["non-root (65534)", "network: none", "read-only root", "memory limit", "1 CPU", "128 pids"]
     : ["FakeExecutor (no Docker ran)"]).map((t) => el("li", {}, t)));
-  const box = docker ? "container" : "fake executor";
+}
+
+function sandbox(d) {
+  limits();
+  const box = run.backend === "docker" ? "container" : "fake executor";
   const steps = d.outcome === "accepted" ? [`${box} started`, "tests collected", `passed ×${run.reruns ?? "every rerun"}`, "accepted"]
     : d.outcome === "invalid" ? ["rejected before the sandbox", d.reason]
       : d.outcome === "infra" ? ["infrastructure error", d.reason]
@@ -226,6 +236,7 @@ const ci = (v) => (Array.isArray(v) ? `${num(v[0])} to ${num(v[1])}` : "N/A");
 
 function results(d) {
   $("#p-results").hidden = false;
+  $("#cost").hidden = d.cost_usd < 0.00005; // would read $0.0000: the Gemini configs hold placeholder prices
   const money = (v) => { $("#cost").textContent = `$${v.toFixed(4)} API cost`; };
   const counter = { v: 0 };
   money(still ? d.cost_usd : 0);
@@ -243,7 +254,8 @@ function results(d) {
     $("#p-results").scrollIntoView({ behavior: still ? "auto" : "smooth" });
     return;
   }
-  ["#curves-out", "#arms-out", "#hyp", "#leads"].forEach((id, i) => {
+  const paired = Object.values(d.hypotheses).some((h) => h?.n > 1);
+  ["#curves-out", paired && "#hyp", d.leads.length && "#leads", "#arms-out"].filter(Boolean).forEach((id, i) => {
     tour.push(setTimeout(() => camera(id.slice(1), $(id)), i * 2200 / speed()));
   });
 }
@@ -278,7 +290,7 @@ const SCENES = {
     return `Arm "${e.arm}", seed ${e.seed} begins.`;
   }],
   select: [1600, (e) => {
-    meters("#priorities", Object.entries(e.data.priorities).map(([k, v]) => [k, v, num(v)]));
+    priorities(e.data.priorities);
     camera("p-code", showRegion(e.data.region));
     return `Round ${e.round}: ${e.data.random ? "picked at random" : "the policy picked"} ${e.data.region}, looking for ${e.data.category} bugs.`;
   }],
@@ -288,14 +300,17 @@ const SCENES = {
     return e.arm === "coverup" ? "Round of an imported CoverUp test." : "The model writes a pytest test for that region.";
   }],
   validate: [1900, (e) => {
-    sandbox(e.data);
+    // When the round was followed live, its real sandbox rows are already listed.
+    if (traced.has(roundKey(e)) && $("#life").children.length) $("#life").append(el("li", { class: "bad" }, "Refused: nothing from this test is counted"));
+    else sandbox(e.data);
     camera("p-sandbox");
-    return e.data.outcome === "accepted" ? "The test passes on the original code every time, so it is accepted." : `Test not accepted: ${e.data.reason}`;
+    return e.data.outcome === "accepted" ? "The test passes on the original code every time, so it is accepted." : `Test refused, nothing from it is counted. ${e.data.reason}.`;
   }],
   score: [2400, (e) => {
     kill(e.data.killed);
     camera("p-code", broke(e.data.new, e.data.breaks) ?? $("#feedback"));
-    return `${e.data.killed.length} feedback mutant(s) killed after this round, ${e.data.new.length} newly shown.`;
+    const { killed, baseline } = e.data, all = document.querySelectorAll("#feedback li").length;
+    return `${killed.length} of ${all} feedback mutants killed.${Number.isInteger(baseline) ? ` The project's own tests alone killed ${baseline}.` : ""}`;
   }],
   reward: [1200, (e) => { camera("p-policy"); return `Reward ${num(e.data.reward)} for the "${e.data.category}" choice.`; }],
   policy: [1500, (e) => { ucb(e.data); camera("p-policy"); return "The policy updates its scores and goes round the loop again."; }],
@@ -306,10 +321,26 @@ const SCENES = {
   }],
   arm_done: [800, (e) => `Arm "${e.arm}" finished.`],
   now: [900, (e) => {
-    const d = e.data;
+    const d = e.data, where = e.stage === "heldout" ? "Sealed mutants" : e.round ? `Round ${e.round}` : "Baseline";
+    const squares = document.querySelectorAll(e.stage === "heldout" ? "#held li" : "#feedback li");
+    if (d.mutant) { // one mutant just finished: show its changed line and settle its square
+      const m = mutants.find((x) => x.id === d.mutant), square = [...squares].find((li) => li.dataset.id === d.mutant);
+      if (m) showRegion(m.region, m, true);
+      if (square) square.className = d.killed ? "killed" : "";
+      if (square && !still) gsap.fromTo(square, { scale: 1.8 }, { scale: 1, duration: 0.4, ease: "back.out(3)" });
+      return `${where} · ${d.text}`;
+    }
+    if (d.check) return `${where} · ${d.text}`;
+    if (d.total) { // a new pass: every square waits for its result
+      $("#break").hidden = true;
+      for (const li of squares) li.className = "unscored";
+    }
+    if (d.done) for (const li of squares) li.classList.remove("unscored"); // no test reaches these lines
     if (e.stage === "select") {
       for (const id of ["#test", "#life"]) $(id).replaceChildren();
-      camera("p-code", showRegion(d.region));
+      priorities(d.priorities);
+      showRegion(d.region);
+      camera("p-policy");
     } else if (e.stage === "generate") {
       if (d.code) type($("#test"), d.code);
       camera("p-test");
@@ -319,11 +350,13 @@ const SCENES = {
       const row = [...$("#life").children].find((li) => li.textContent.startsWith(name));
       if (row) row.textContent = d.sandbox;
       else $("#life").append(el("li", {}, d.sandbox));
-      camera("p-sandbox", row);
+      row?.classList.toggle("bad", /: (?!pass)/.test(d.sandbox));
+      limits();
+      camera("p-sandbox"); // the panel, not the row: the cursor label would hide the row above
     } else {
       camera("p-code", $(e.stage === "heldout" ? "#held" : "#feedback"));
     }
-    return `Round ${e.round} · ${d.text}`;
+    return `${where} · ${d.text}`;
   }],
   failed: [1900, (e) => `Run stopped: ${e.data.type}: ${e.data.message}`],
   report: [9000, (e) => { results(e.data); return "Report written: compare the arms below."; }],
@@ -337,7 +370,8 @@ let tour = []; // pending agent-view moves
 const traced = new Set(); // rounds already shown step by step as they happened
 const roundKey = (e) => `${e.seed}/${e.arm}/${e.round}`;
 function wanted(e) {
-  if (["select", "generate", "validate"].includes(e.kind) && traced.has(roundKey(e))) return false;
+  const live = ["select", "generate", "validate"].includes(e.kind) && traced.has(roundKey(e));
+  if (live && (e.kind !== "validate" || e.data.outcome === "accepted")) return false; // a refusal is always spelled out
   const [seed, arm] = $("#focus").value.split("|");
   if (!arm || arm === "all") return true;
   return (e.seed === null || String(e.seed) === seed) && (e.arm === null || e.arm === arm);
@@ -351,9 +385,9 @@ function next() {
   const [base, render] = SCENES[e.kind];
   light(e.stage);
   acting = `${e.arm ?? "helia"} · reading ${e.source}`;
-  if (agent) log(`read ${e.source} · ${e.kind}`);
+  if (agent) log(e.kind === "now" ? e.data.text : `read ${e.source} · ${e.kind}`);
   narrate(render(e));
-  const ms = base / speed();
+  const ms = (e.data?.mutant || e.data?.check ? 600 : e.data?.priorities ? 2000 : base) / speed(); // mutants finish about once a second
   bar?.kill();
   bar = gsap.fromTo("#progress", { scaleX: 0 }, { scaleX: 1, duration: ms / 1000, ease: "none" });
   return ms;
@@ -451,7 +485,9 @@ function offer(why) {
   $("#offer").hidden = false;
 }
 
+let followed = null; // the last live run shown
 function follow(id) {
+  followed = id;
   use([]);
   const source = new EventSource(`api/live?run=${encodeURIComponent(id)}`);
   const received = [];
@@ -523,6 +559,7 @@ function enterAgent() {
 async function agentView() {
   const mine = ++session, gone = () => !agent || mine !== session;
   const id = $("#runs").value, active = $("#runs").selectedOptions[0]?.textContent.includes("RUNNING NOW");
+  if (active) followed = id; // now, not after the clicks below: catchLive would keep restarting them
   enterAgent();
   await press("#runs", `select run ${id}`);
   if (gone()) return;
@@ -542,6 +579,19 @@ async function agentView() {
   if (active) { follow(id); } else { use(list); }
   $("#focus").value = "|all"; // the entire run, every seed and arm
   if (!active) start();
+}
+
+const listRuns = (runs) => $("#runs").replaceChildren(...runs.map((r) => el("option", { value: r.id }, `${r.id} · ${r.backend} · ${r.active ? "RUNNING NOW" : r.status}`)));
+
+/** Agent view may be opened before the run it should show has started: switch to it when it does. */
+async function catchLive() {
+  if (!agent || stream) return;
+  const { runs } = await fetchJson("api/runs").catch(() => ({ runs: [] }));
+  const live = runs.find((r) => r.active && r.id !== followed);
+  if (!live || !agent || stream) return;
+  listRuns(runs);
+  $("#runs").value = live.id;
+  agentView();
 }
 
 function leaveAgent() {
@@ -577,11 +627,13 @@ async function boot() {
   $("#source").addEventListener("click", () => (stream ? fallback() : goLive()));
   $("#emergency").addEventListener("click", () => { use(emergency); start(); });
   $("#offer button").addEventListener("click", fallback);
-  setInterval(() => { if (stream && performance.now() - lastEvent > 5000 && $("#offer").hidden) offer("No new events for 5 seconds."); }, 1000);
+  // Docker jobs and model calls are often silent for a minute; a crash arrives as "exit" instead.
+  setInterval(() => { if (stream && performance.now() - lastEvent > 120000 && $("#offer").hidden) offer("No new events for 2 minutes."); }, 1000);
+  setInterval(catchLive, 2000);
   // Fetched up front so it still works if the server dies mid-demo.
   emergency = await fetchJson("emergency.json").catch(() => []);
   const { runs, configs } = await fetchJson("api/runs");
-  $("#runs").replaceChildren(...runs.map((r) => el("option", { value: r.id }, `${r.id} · ${r.backend} · ${r.active ? "RUNNING NOW" : r.status}`)));
+  listRuns(runs);
   $("#configs").replaceChildren(...configs.map((c) => el("option", { value: c }, c)));
   if (configs.includes("demo.yaml")) $("#configs").value = "demo.yaml";
   const best = runs.find((r) => r.status === "complete" && r.backend !== "fake") ?? runs.find((r) => r.status === "complete");

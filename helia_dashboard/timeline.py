@@ -69,9 +69,17 @@ def _breaks(results: list, ids: set) -> dict:
     return out
 
 
+def module_source(text: str) -> str:
+    """The Python inside a reply. Mirrors helia.generator.validate_response."""
+    blocks = re.findall(r"```(?:python)?\s*\n(.*?)```", text, re.S)
+    return ("\n\n".join(blocks) if blocks else text).strip()
+
+
 def _code(reader: Reader, config: dict, base: str, rounds: int) -> list:
     """The model's reply per round, from the response cache, or None where unprovable."""
     ledger = reader.expect(f"{base}/llm-ledger.json", list, required=False) or []
+    # A failed request stays listed as "reserved"; only answered calls belong to a round.
+    ledger = [e for e in ledger if not isinstance(e, dict) or e.get("state") != "reserved"]
     # A running arm logs the next round's call before policy.json lists that round.
     if len(ledger) == rounds + 1 and not (reader.root / base / "complete.json").is_file():
         ledger = ledger[:rounds]
@@ -85,7 +93,7 @@ def _code(reader: Reader, config: dict, base: str, rounds: int) -> list:
         reply = None
         if re.fullmatch(r"[0-9a-f]{64}", key) and cache.is_dir():
             reply = Reader(cache).expect(f"{key}.json", dict, required=False)
-        out.append(str(reply["text"])[:6000] if reply and reply.get("text") else None)
+        out.append(module_source(str(reply["text"])) if reply and reply.get("text") else None)
     return out
 
 
@@ -125,7 +133,7 @@ def _arm(reader: Reader, config: dict, seed, arm: str, add) -> None:
             text = code[n - 1]
             if results is not None and text and text.strip() not in accepted:
                 text = None  # cache reply does not match what was accepted: do not guess
-            add("generate", "generate", f"{base}/llm-ledger.json", {"code": text}, **step)
+            add("generate", "generate", f"{base}/llm-ledger.json", {"code": text and text[:6000]}, **step)
         if results is not None:
             outcome, reason, source = "accepted", "", f"{folder}/results.json"
         elif rejected:
@@ -142,6 +150,7 @@ def _arm(reader: Reader, config: dict, seed, arm: str, add) -> None:
             now = {str(r.get("mutant_id")) for r in results if killed(r)}
             add("score", "score", source,
                 {"killed": sorted(now), "new": sorted(now - dead),
+                 "baseline": (by_round.get(0) or {}).get("feedback_killed"),
                  "breaks": _breaks(results, now - dead)}, **step)
             dead = now
         if choice and "reward" in choice:
@@ -209,7 +218,7 @@ def timeline(run_dir: Path) -> list[dict]:
         leads = []
         for path in sorted(run_dir.glob("seed-*/*/triage/*.json")):
             lead = reader.expect(reader.name(path), dict)
-            if lead:
+            if lead and lead.get("status") == "bug_lead":  # flaky or unusable tests are not leads
                 leads.append({"file": reader.name(path), "status": lead.get("status")})
         finals = [e["data"]["final"] for e in events if e["kind"] == "arm_done"]
         cost = [f.get("cost_usd") for f in finals if isinstance(f, dict)]

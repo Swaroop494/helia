@@ -4,7 +4,7 @@ An offline view of one saved run. It reads artifacts, runs nothing, and needs no
 Docker or network.
 
 ```sh
-uv run python -m helia_dashboard                      # newest run under ./runs
+uv run python -m helia_dashboard                      # newest finished real run under ./runs
 uv run python -m helia_dashboard runs/<run-id> --open
 uv run python -m helia_dashboard runs/<run-id> --out somewhere --no-serve
 uv run pytest -q tests/test_dashboard.py
@@ -24,8 +24,8 @@ uv run python -m helia_dashboard.trace run <config> --live
 ```
 
 **Go Live** does this itself and opens straight into Agent view. A plain `helia run` can only be
-followed round by round. The data is real; the cursor, zoom and
-typing are drawn by the page, which controls nothing.
+followed round by round. The data is real; the cursor, zoom and typing are drawn by the page, which
+controls nothing. For a presentation, follow [DEMO.md](DEMO.md).
 
 A second page that animates a run, from saved files or while it is running.
 
@@ -37,8 +37,8 @@ uv run python -m helia_dashboard.showcase --bundle runs/<run-id>   # refresh eme
 
 **Agent view** hands the window to a scripted cursor that loads the selected run and plays all of
 it, zooming into each step (Esc exits). Otherwise: Load Run, then Replay or Step. To watch a real
-run, start it in a terminal (`helia run <config> --live`), reload the page and press Agent view or
-Watch; the page only reads. Go Live starts `helia run <config>` into a new `live-*` run
+run, start it in a terminal as above. Agent view switches to a run by itself when it starts; for one
+that is already running, reload the page and press Agent view or Watch. The page only reads. Go Live starts `helia run <config>` into a new `live-*` run
 folder. It never passes `--live` and drops every `*_API_KEY`, so it makes no paid calls.
 The pipeline itself writes that run and its cache; the showcase only reads.
 
@@ -46,7 +46,7 @@ Events (`timeline.py`): `{id, kind, stage, seed, arm, round, data, source, tag}`
 `run, index, mutants, [arm_started, [select, generate, validate, score, reward, policy]*,
 heldout, arm_done]*, failed?, report`.
 
-Limits: a round appears only once Helia has finished writing it; a mutated line is rebuilt with
+Limits: without the tracing wrapper a round appears only once Helia has finished writing it; a mutated line is rebuilt with
 Cosmic Ray only while the target code matches the run's hash; uncovered lines are not shown; test source comes from the response cache and is omitted when the round
 cannot be identified; there is no sensitivity scene; `file://` is not supported.
 

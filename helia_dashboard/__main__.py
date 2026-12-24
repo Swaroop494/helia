@@ -16,11 +16,20 @@ CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' dat
        "base-uri 'none'; form-action 'none'")
 
 
+def _real(manifest: Path) -> bool:
+    try:
+        value = json.loads(manifest.read_text(encoding="utf-8"))
+        return value["status"] == "complete" and value["synthetic"] is False
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def latest_run(runs: Path) -> Path:
+    """The newest finished real run, or else the newest run of any kind."""
     manifests = sorted(runs.glob("*/manifest.json"), key=lambda p: p.stat().st_mtime)
     if not manifests:
         raise ValueError(f"No runs under {runs}. Try: uv run helia run configs/demo.yaml")
-    return manifests[-1].parent
+    return next(filter(_real, reversed(manifests)), manifests[-1]).parent
 
 
 def export(run_dir: Path, out: Path) -> Path:
@@ -82,7 +91,7 @@ def server(out: Path, port: int) -> ThreadingHTTPServer:
 
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="python -m helia_dashboard", description=__doc__)
-    parser.add_argument("run_dir", type=Path, nargs="?", help="default: newest run in ./runs")
+    parser.add_argument("run_dir", type=Path, nargs="?", help="default: newest finished real run in ./runs, else the newest run")
     parser.add_argument("--out", type=Path, help="default: runs/_dashboard/<run name>")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-serve", action="store_true", help="only write the files")
