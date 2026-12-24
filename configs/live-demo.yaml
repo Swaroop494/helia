@@ -1,0 +1,26 @@
+# Smallest real run for a presentation: a small grading module, real Docker, real model, three rounds,
+# with the project's own tests (repo) as the baseline.
+# A demonstration, not research evidence. Change seeds to force new model calls (answers are cached).
+# Gemini needs HELIA_BASE_URL and NVIDIA_API_KEY (the Gemini key); see helia_dashboard/DEMO.md.
+repo: ../examples/grades
+source_dirs: [grades.py]
+tests: [tests]
+image: helia-runner:local
+backend: docker
+arms: [repo, guided]
+seeds: [0]
+rounds: 3
+mutant_budget: 20
+per_file: 20
+reruns: 3
+max_calls: 6
+max_tokens: 8192
+budget_usd: 1
+run_budget_usd: 1
+model: gemini-3.5-flash-lite
+input_per_million: 0.001
+output_per_million: 0.001
+replay_only: false
+require_tag: false
+cache: ../.helia-cache
+runs: ../runs

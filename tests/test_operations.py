@@ -232,6 +232,41 @@ def test_live_request_sends_no_sampling_parameters(monkeypatch):
     assert set(sent) == {"model", "messages", "max_tokens"}
 
 
+def test_openai_compatible_provider(monkeypatch):
+    import io
+    import json
+    import urllib.error
+
+    from helia.llm import OpenAICompatProvider
+
+    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
+    monkeypatch.delenv("HELIA_BASE_URL", raising=False)
+    with pytest.raises(RuntimeError, match="NVIDIA_API_KEY"):
+        OpenAICompatProvider(live=True).complete("model", "prompt", {})
+    monkeypatch.setenv("NVIDIA_API_KEY", "not-a-real-key")
+    with pytest.raises(RuntimeError, match="--live"):
+        OpenAICompatProvider().complete("model", "prompt", {})
+
+    sent, waits = [], []
+    body = {"choices": [{"message": {"content": None}, "finish_reason": "length"}],
+            "usage": {"prompt_tokens": 3, "completion_tokens": 4}}
+
+    def urlopen(request, timeout):
+        sent.append(request)
+        if len(sent) == 1:
+            raise urllib.error.HTTPError(request.full_url, 429, "slow down",
+                                         {"Retry-After": "7"}, io.BytesIO(b""))
+        return io.BytesIO(json.dumps(body).encode())
+
+    monkeypatch.setattr("helia.llm.urllib.request.urlopen", urlopen)
+    monkeypatch.setattr("helia.llm.time.sleep", waits.append)
+    reply = OpenAICompatProvider(live=True).complete("model", "prompt", {"max_tokens": 128})
+    assert waits == [7]
+    assert sent[1].full_url == "https://integrate.api.nvidia.com/v1/chat/completions"
+    assert set(json.loads(sent[1].data)) == {"model", "messages", "max_tokens"}
+    assert (reply.text, reply.stop_reason, reply.output_tokens) == ("", "max_tokens", 4)
+
+
 def test_coverup_bundle_round_trips_through_importer(tmp_path):
     from helia.baselines import build_coverup_bundle, load_coverup
     from helia.io import tree_hash, write_json

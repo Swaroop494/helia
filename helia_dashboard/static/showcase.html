@@ -46,10 +46,12 @@
       <figure id="p-code">
         <figcaption>Code under test</figcaption>
         <p class="fine" id="where"></p>
-        <pre id="code" class="terminal"></pre>
-        <pre id="break" class="terminal" hidden></pre>
-        <div class="bay"><p>Feedback mutants</p><ul id="feedback" class="cells"></ul></div>
-        <div class="bay heldout"><p>Held out</p><ul id="held" class="cells"></ul></div>
+        <div id="board">
+          <pre id="code" class="terminal"></pre>
+          <pre id="break" class="terminal" hidden></pre>
+          <div class="bay"><p>Feedback mutants</p><ul id="feedback" class="cells"></ul></div>
+          <div class="bay heldout"><p>Held out</p><ul id="held" class="cells"></ul></div>
+        </div>
         <p class="fine" id="mutant-note"></p>
         <p class="fine">The mutated line is rebuilt with Cosmic Ray, only while the target code matches the run. Failures are as recorded. Uncovered lines are not shown.</p>
       </figure>

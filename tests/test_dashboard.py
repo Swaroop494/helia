@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -9,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from helia_dashboard.__main__ import STATIC, export, main, server
+from helia_dashboard.__main__ import STATIC, export, latest_run, main, server
 from helia_dashboard.data import EXAMPLE_LABEL, SYNTHETIC_BANNER, UNKNOWN_BANNER, build
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -198,6 +199,19 @@ def test_entry_point_builds_and_serves(tmp_path, capsys):
         main([str(tmp_path / "nowhere"), "--no-serve"])
 
 
+def test_default_run_prefers_finished_real_results(tmp_path):
+    for i, (name, value) in enumerate([
+            ("real", {"status": "complete", "synthetic": False}),
+            ("failed", {"status": "partial", "synthetic": False}),
+            ("fake", {"status": "complete", "synthetic": True})]):
+        put(tmp_path / name / "manifest.json", value)
+        os.utime(tmp_path / name / "manifest.json", (i, i))
+    assert latest_run(tmp_path).name == "real"
+    put(tmp_path / "real/manifest.json", "{nope")
+    os.utime(tmp_path / "real/manifest.json", (0, 0))
+    assert latest_run(tmp_path).name == "fake"
+
+
 def test_never_imports_experiment_or_backend_code():
     code = ("import sys, helia_dashboard.__main__\n"
             "bad = [m for m in sys.modules if m.split('.')[0] in "
@@ -210,5 +224,5 @@ def test_partial_totals_are_missing_not_recorded(tmp_path):
     run = make_run(tmp_path)
     put(run / "seed-0/repo/heldout-results.json", [])
     data = build(run)
-    assert facts(data, "heldout")["Held-out kills"]["tag"] == "MISSING"
+    assert facts(data, "heldout")["Held-out kills (all arms)"]["tag"] == "MISSING"
     assert facts(data, "generate")["Tests generated"]["value"] is None

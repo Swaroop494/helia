@@ -4,6 +4,8 @@ import json
 import os
 import threading
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Protocol
 
@@ -49,6 +51,52 @@ class AnthropicProvider:
             output_tokens=response.usage.output_tokens,
             cost_usd=0,
             stop_reason=response.stop_reason or "",
+        )
+
+
+class OpenAICompatProvider:
+    """Any /chat/completions endpoint; defaults to NVIDIA's API catalog."""
+
+    def __init__(self, live: bool = False):
+        self.live = live
+
+    def complete(self, model, prompt, settings):
+        key = os.environ.get("NVIDIA_API_KEY")
+        if not self.live or not key:
+            raise RuntimeError("Live requests require --live and NVIDIA_API_KEY")
+        base = os.environ.get("HELIA_BASE_URL") or "https://integrate.api.nvidia.com/v1"
+        request = urllib.request.Request(
+            base.rstrip("/") + "/chat/completions",
+            data=json.dumps({"model": model, "messages": [{"role": "user", "content": prompt}],
+                             "max_tokens": settings["max_tokens"]}).encode(),
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        )
+        # Wait out throttling here: each failure that reaches CachedLLM uses up one of max_calls.
+        for attempt in range(5):
+            try:
+                with urllib.request.urlopen(request, timeout=600) as reply:
+                    body = json.load(reply)
+                break
+            except urllib.error.HTTPError as exc:
+                detail = f"HTTP {exc.code}: {exc.read().decode(errors='replace')[:500]}"
+                if exc.code == 429 and attempt < 4:
+                    after = exc.headers.get("Retry-After", "")
+                    time.sleep(min(int(after), 120) if after.isdigit() else 5 * 2 ** attempt)
+                    continue
+                if exc.code == 429 or exc.code >= 500:
+                    raise TransientProviderError(detail) from exc
+                raise RuntimeError(detail) from exc
+            except OSError as exc:
+                raise TransientProviderError(type(exc).__name__) from exc
+        choice = body["choices"][0]
+        reason = choice.get("finish_reason") or ""
+        return LLMResponse(
+            text=choice["message"].get("content") or "",
+            input_tokens=body["usage"]["prompt_tokens"],
+            output_tokens=body["usage"]["completion_tokens"],
+            cost_usd=0,
+            # The controller rejects rounds by Anthropic's stop-reason names.
+            stop_reason={"length": "max_tokens", "content_filter": "refusal"}.get(reason, reason),
         )
 
 
